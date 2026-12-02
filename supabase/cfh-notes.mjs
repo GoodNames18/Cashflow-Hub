@@ -317,15 +317,36 @@ function activeFormatItem(){
  const row=formatItemField?.isConnected&&formatItemField.closest('[data-check-id]');
  return row&&draft?.items?.find(item=>item.id===row.dataset.checkId);
 }
+function selectedNoteFontSize(range){
+ if(!range||!formatBody.contains(range.commonAncestorContainer))return '';
+ if(range.collapsed)return document.queryCommandValue('fontSize');
+ const root=range.commonAncestorContainer;
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let node=root.nodeType===Node.TEXT_NODE?root:walker.nextNode();
+ while(node){
+  if(node.length&&range.intersectsNode(node)
+   &&!(node===range.startContainer&&range.startOffset===node.length)
+   &&!(node===range.endContainer&&range.endOffset===0)){
+   const font=node.parentElement.closest('font[size]');
+   return font&&formatBody.contains(font)?font.getAttribute('size'):'3';
+  }
+  node=walker.nextNode();
+ }
+ return document.queryCommandValue('fontSize');
+}
 function updateFormattingToolbar(){
  const list=draft?.kind==='list',item=list&&activeFormatItem();
  const rangeValid=savedFormatRange&&formatBody.contains(savedFormatRange.commonAncestorContainer);
  const sizes={'6':'h1','5':'h2','3':'body'};
+ const selection=window.getSelection();
+ const currentRange=selection?.rangeCount?selection.getRangeAt(0):null;
+ const range=currentRange&&formatBody.contains(currentRange.commonAncestorContainer)?currentRange:savedFormatRange;
+ const textSize=sizes[selectedNoteFontSize(range)]||'body';
  for(const [index,[key,,,command]] of formatOptions.entries()){
   const control=formatButtons[index],isSize=command==='fontSize';
   control.disabled=!!list&&!item;
   const active=list?(isSize?(item?.format?.size||'body')===key:!!item?.format?.[key])
-   :isSize?(rangeValid?sizes[document.queryCommandValue(command)]||'body':'body')===key
+   :isSize?textSize===key
    :!!rangeValid&&document.queryCommandState(command);
   control.setAttribute('aria-pressed',String(active));
  }
@@ -353,6 +374,10 @@ function formatSelection(key,command,value){
    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
   }
   document.execCommand(command,false,value);
+  const selection=window.getSelection();
+  if(selection?.rangeCount&&formatBody.contains(selection.getRangeAt(0).commonAncestorContainer)){
+   savedFormatRange=selection.getRangeAt(0).cloneRange();
+  }
   scheduleSave();
  }
  updateFormattingToolbar();

@@ -75,7 +75,10 @@ export function noteMathResults(text){
     if(value)variables.set(lhs,value);
     else variables.delete(lhs);
    }else if(!rhs||/^(?:g|kg|mg|ml|l|tsp|tbsp|cloves?|pcs?|people|shares?|units?)$/i.test(rhs)){
-    const value=evaluate(lhs.slice(lhs.lastIndexOf(':')+1).replace(/^[•]\s*/,''),variables);
+    const expression=lhs.slice(lhs.lastIndexOf(':')+1).trim().replace(/^[•]\s*/,'');
+    // A label can precede a numeric calculation, as in "BDO 15,400-1,400=".
+    const labeled=expression.match(/^[\p{L}][\p{L} _]*\s+(?=₱?\s*(?:\d|\.\d))(.+)$/u);
+    const value=evaluate(expression,variables)??(labeled?evaluate(labeled[1],variables):null);
     if(value)results.push({offset:start+equals+1,text:(value.currency?pesos:decimal).format(value.value===0?0:value.value)});
    }
   }
