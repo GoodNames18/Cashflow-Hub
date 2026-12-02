@@ -70,7 +70,7 @@ export function noteMathResults(text){
  const variables=new Map(),results=[];
  let start=0;
  for(const line of text.split('\n')){
-  const segments=line.split('=');
+  const segments=line.replaceAll('\u200b',' ').split('=');
   const first=segments[0].trim(),last=segments.at(-1).trim();
   if(segments.length===2&&/^[A-Za-z][A-Za-z0-9_]*$/.test(first)&&last){
    const value=evaluate(last,variables);

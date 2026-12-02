@@ -79,7 +79,8 @@ export function createNoteFlow(host,{changed}){
   if(!r.collapsed){if([...host.querySelectorAll('[data-audio-id]')].some(n=>r.intersectsNode(n)))e.preventDefault();return;}
   if(!e.inputType?.startsWith('delete'))return;
   const backwards=e.inputType.includes('Backward'),node=r.startContainer,offset=r.startOffset;
-  const adjacent=node.nodeType===3?(backwards&&offset===0?node.previousSibling:!backwards&&offset===node.length?node.nextSibling:null):node.childNodes[backwards?offset-1:offset];
+  let adjacent=node.nodeType===3?(backwards&&/^\u200b*$/.test(node.data.slice(0,offset))?node.previousSibling:!backwards&&offset===node.length?node.nextSibling:null):node.childNodes[backwards?offset-1:offset];
+  while(backwards&&adjacent?.nodeType===Node.TEXT_NODE&&/^\u200b*$/.test(adjacent.data))adjacent=adjacent.previousSibling;
   if(adjacent?.dataset?.audioId)e.preventDefault();
   if(backwards&&adjacent?.hasAttribute?.('data-note-math-result')){
    const expression=adjacent.previousSibling;
