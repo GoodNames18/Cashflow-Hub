@@ -69,7 +69,7 @@ export function readNoteContent(host,onText){
   if(node.nodeType===3){text(node.nodeValue,node,format);return;}
   if(node.nodeType!==1)return;
   if(node.hasAttribute?.('data-note-math-result'))return;
-  if(node.hasAttribute('data-note-inline-check')){
+  if(node.dataset?.noteInlineCheck!==undefined){
    out.push({type:'check',text:node.querySelector('input[type=text]').value,checked:node.querySelector('input[type=checkbox]').checked});
    if(onText){out.push({type:'text',text:'\n'});offset++;}
    return;
@@ -77,7 +77,7 @@ export function readNoteContent(host,onText){
   if(node.dataset?.audioId){out.push({type:'audio',id:node.dataset.audioId});return;}
   if(node.tagName==='BR'){text('\n');return;}
   const next={...format};
-  if(isColor(node.dataset.noteBackground))next.background=node.dataset.noteBackground;
+  if(isColor(node.dataset?.noteBackground))next.background=node.dataset.noteBackground;
   const mark={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',DEL:'s'}[node.tagName];
   if(mark)next[mark]=true;
   if(node.tagName==='FONT'){
