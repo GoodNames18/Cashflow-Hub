@@ -686,10 +686,10 @@ async function copyNoteText(text){if(navigator.clipboard?.writeText)return navig
 const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 #cfhNotesMorePanel.cfh-note-options{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:85dvh;overflow:auto;border:0;border-radius:26px 26px 0 0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--cfh-note-background,#fff);color:#1b1844;box-shadow:0 -6px 28px #0002}
 #cfhNotesMorePanel[hidden]{display:none!important}
-.cfh-note-inline-check{display:flex;align-items:center;gap:10px;min-height:36px}
-.cfh-note-inline-check input[type=checkbox]{appearance:none;flex:0 0 auto;width:20px;height:20px;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:inherit}
+.cfh-note-inline-check{display:flex;align-items:center;gap:8px;min-height:1lh;margin:0;padding:0}
+.cfh-note-inline-check input[type=checkbox]{appearance:none;flex:0 0 auto;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:inherit}
 .cfh-note-inline-check input[type=checkbox]:checked::after{content:'✓';font-weight:700}
-.cfh-note-inline-check input[type=text]{flex:1;min-width:0;border:0;background:transparent;font:inherit;color:inherit}
+.cfh-note-inline-check input[type=text]{flex:1;min-width:0;height:1lh;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit}
 .cfh-note-inline-check input:checked + input{text-decoration:line-through}
 .cfh-note-hide-totals [data-note-math-result]{display:none}
 #cfhNotesMorePanel [role=switch]::after{content:'Off';margin-left:auto}

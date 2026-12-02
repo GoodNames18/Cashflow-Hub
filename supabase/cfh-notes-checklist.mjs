@@ -33,7 +33,9 @@ export function checklistNameCompletion(value,items,excludeId){
  candidates.sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
  const name=candidates[0]?.name;
  const capitalized=prefix[0].toLocaleUpperCase()+prefix.slice(1);
- return {value:match[1]+(name||capitalized),start:match[1].length+capitalized.length};
+ const suggested=match[1]+capitalized+(name?.slice(prefix.length)||'');
+ const accepted=name?match[1]+name:suggested;
+ return {value:suggested,start:match[1].length+capitalized.length,...(accepted!==suggested&&suggested.length>match[1].length+capitalized.length?{accepted}:{})};
 }
 
 export function createChecklist(host,addButton,{changed,id}){
@@ -310,9 +312,11 @@ export function createChecklist(host,addButton,{changed,id}){
   updateKeyboard();
   function acceptCompletion(){
    if(!completion||text.selectionStart!==completion.start||text.selectionEnd!==completion.end)return false;
+   text.value=completion.accepted??text.value;
    completion=null;
    text.setSelectionRange(text.value.length,text.value.length);
    item.text=text.value;
+   queueFit();
    return true;
   }
   text.addEventListener('beforeinput',e=>{
@@ -336,7 +340,7 @@ export function createChecklist(host,addButton,{changed,id}){
     if(result){
      text.value=result.value;
      text.setSelectionRange(result.start,result.value.length);
-     if(result.start<result.value.length)completion={start:result.start,end:result.value.length};
+     if(result.start<result.value.length)completion={start:result.start,end:result.value.length,accepted:result.accepted};
     }
    }
    updateKeyboard();

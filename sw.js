@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v198-note-options';
+const CACHE_NAME = 'cashflow-hub-v199-note-checklist-spacing';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
