@@ -2,7 +2,7 @@
 export function installNotesSearchScroll(page,{window:win=page.ownerDocument.defaultView,delay=180}={}){
  const head=page.querySelector('.cfh-notes-head'),doc=page.ownerDocument;
  const spacer=doc.createElement('div');spacer.className='cfh-notes-head-spacer';spacer.setAttribute('aria-hidden','true');head.before(spacer);
- const measure=()=>{spacer.hidden=head.hidden;spacer.style.height=((head.offsetHeight||54)+6)+'px';};
+ const measure=()=>{const active=head.hidden?page.querySelector('.cfh-notes-selection:not([hidden])'):head;spacer.hidden=!active;spacer.style.height=((active?.offsetHeight||54)+6)+'px';};
  let timer;
  const show=()=>{win.clearTimeout(timer);head.classList.remove('is-scrolling');head.inert=false;};
  const scroll=event=>{

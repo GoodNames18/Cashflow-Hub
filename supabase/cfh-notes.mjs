@@ -188,7 +188,6 @@ function scheduleSave(){
 function open(id,kind='text',verifiedLock=null){selection.clear();noteFind.close();if(draft&&!saveDraft())return;const n=id?read().find(x=>x.id===id):null;if(n?.passwordLock&&n.passwordLock.hash!==verifiedLock){unlockNote(n);return;}savedFormatRange=null;createdInEditor=!n;activeId=n?.id||null;draft=n?structuredClone(n):{id:uid(),kind,items:[],attachments:[],pinned:false,color:'white',createdAt:Date.now()};selectedColor=draft.color||'white';$('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';const select=$('cfhNotesLabel');select.replaceChildren(new Option('No label',''),...labels().map(l=>new Option(l.name,l.id)));select.value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';$('cfhNotesEditor').hidden=false;requestAnimationFrame(fitNoteBody);document.body.classList.add('cfh-notes-editor-open');editorPanel();syncEditorViewport();lock();paint();renderChecklist();renderAttachments();$('cfhNotesDelete').hidden=!n;$('cfhNotesDelete').textContent=draft.deletedAt?'Delete permanently':'Delete';$('cfhNotesRestore').hidden=!draft.deletedAt;$('cfhNotesArchive').hidden=!!draft.deletedAt;$('cfhNotesArchive').replaceChildren(svg(draft.archived?'unarchive':'archive'));$('cfhNotesArchive').setAttribute('aria-label',draft.archived?'Unarchive note':'Archive note');$('cfhNotesEditorStatus').textContent=notesSync.getStatus();paintPin();if(n){captureNoteFlow();Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:select.value,reminder:$('cfhNotesReminder').value,color:selectedColor});}editorSnapshot=n?JSON.stringify(draft):null;noteHistory.select(draft.id,undoValue());updateUndoButtons();if(!id)setTimeout(()=>$('cfhNotesTitle').focus(),50);}
 function paint(){$('cfhNotesEditorBox').style.background=colors[selectedColor]||'white';$('cfhNotesEditorBox').style.setProperty('--cfh-note-background',colors[selectedColor]||'#ffffff');document.querySelectorAll('.cfh-note-color').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.noteColor===selectedColor)));}
 function renderChecklist(){
- formatBody?.classList.toggle('cfh-note-hide-totals',draft?.showRightTotal===false);
  const isList=draft?.kind==='list';$('cfhNotesBody').hidden=true;$('cfhNotesBodyAfter').hidden=true;
  $('cfhNotesAudioAttachments').setAttribute('contenteditable',String(!isList));
  $('cfhNotesChecklistMode').textContent='Use checklist';checklist.render(draft);
@@ -569,10 +568,11 @@ function showNoteSettings(){
  const body=optionsPage('Settings');noteOptions.style.height=height+'px';
  optionsRow(body,draft.passwordLock?'Remove note password':'Set note password','lock',()=>showPasswordSettings(body));
  const total=optionsRow(body,'Show totals on the right','check',()=>{
-  draft.showRightTotal=draft.showRightTotal===false;
+  draft.showRightTotal=draft.showRightTotal!==true;
+  window.getSelection()?.removeAllRanges();savedFormatRange=null;
   renderChecklist();total.setAttribute('aria-checked',String(draft.showRightTotal));saveDraft();
  });
- total.setAttribute('role','switch');total.setAttribute('aria-checked',String(draft.showRightTotal!==false));
+ total.setAttribute('role','switch');total.setAttribute('aria-checked',String(draft.showRightTotal===true));
  if(draft.kind!=='list'){
   const range=noteOptionsRange();
   const label=el('label','','Section background color'),picker=el('input');picker.type='color';picker.value='#d8f6e9';label.append(picker);
@@ -691,7 +691,6 @@ const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 .cfh-note-inline-check input[type=checkbox]:checked::after{content:'✓';font-weight:700}
 .cfh-note-inline-check input[type=text]{flex:1;min-width:0;height:1lh;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit}
 .cfh-note-inline-check input:checked + input{text-decoration:line-through}
-.cfh-note-hide-totals [data-note-math-result]{display:none}
 #cfhNotesMorePanel [role=switch]::after{content:'Off';margin-left:auto}
 #cfhNotesMorePanel [role=switch][aria-checked=true]::after{content:'On'}
 #cfhNotesMorePanel form,#cfhNotesUtility form{display:grid;gap:10px}
@@ -766,15 +765,15 @@ async function duplicateSelectedNotes(ids){
 function selectionAction(action,ids){
  const targets=()=>read().filter(note=>ids.includes(note.id));
  const apply=patch=>{if(!write(updateSelectedNotes(read(),ids,patch)))return false;render();return true;};
- const done=patch=>{if(apply(patch))$('cfhNotesUtility').close();};
- if(action==='pin'){const pinned=!targets().every(note=>note.pinned);apply({pinned});return;}
+ const done=patch=>{if(apply(patch)){$('cfhNotesUtility').close();selection.clear();}};
+ if(action==='pin'){const pinned=!targets().every(note=>note.pinned);if(apply({pinned}))selection.clear();return;}
  if(action==='reminder'){
   const notes=targets();if(!notes.length)return;
   const first=notes[0].reminder||'',value=notes.every(n=>(n.reminder||'')===first)?first:'';
   const back=()=>{noteOptions.close();selectionAction('more',ids);};
   const body=optionsPage('Reminder',false,back,notes[0].color||'white');
   reminderFields(body,{value,hasReminder:notes.some(n=>n.reminder),save:reminder=>{
-   if(apply({reminder})){noteOptions.close();toast(reminder?'Reminder saved.':'Reminder removed.');}
+   if(apply({reminder})){noteOptions.close();selection.clear();toast(reminder?'Reminder saved.':'Reminder removed.');}
   }});
   $('cfhNotesUtility').close();noteOptions.hidden=false;lock();noteOptions.showModal();return;
  }
@@ -782,10 +781,12 @@ function selectionAction(action,ids){
   const notes=targets();if(!notes.length)return;
   const background=notes[0].color||'white';
   const back=()=>noteOptions.close();
+  let labelsChanged=false;
+  noteOptions.addEventListener('close',()=>{if(labelsChanged)selection.clear();},{once:true});
   const create=name=>{const current=labels(),existing=current.find(l=>l.name.toLocaleLowerCase()===name.toLocaleLowerCase());if(existing)return existing;const label={id:uid(),name};return saveLabels([...current,label])?label:null;};
   const showLabels=()=>{
    const body=optionsPage('Labels',false,back,background);
-   createLabelPicker(body,{getLabels:labels,getSelected:()=>{const notes=targets(),label=notes[0]?.labelId||'';return notes.every(n=>(n.labelId||'')===label)?label:'';},select:labelId=>apply({labelId}),create,requestDelete:showDelete});
+   createLabelPicker(body,{getLabels:labels,getSelected:()=>{const notes=targets(),label=notes[0]?.labelId||'';return notes.every(n=>(n.labelId||'')===label)?label:'';},select:labelId=>{const saved=apply({labelId});if(saved)labelsChanged=true;return saved;},create,requestDelete:showDelete});
   };
   const showDelete=label=>{
    const body=optionsPage('Delete this label?',false,showLabels,background);
@@ -828,9 +829,9 @@ function selectionAction(action,ids){
 
 }
 const selectionStyle=el('style');selectionStyle.textContent=`
-.cfh-notes-selection{position:sticky;top:0;z-index:8;display:flex;align-items:center;gap:4px;padding:8px;background:#e9e6fa;border-radius:14px;color:#1b1844}
+#cfhNotesPage .cfh-notes-selection{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(392px,calc(100% - 28px));margin:0;box-sizing:border-box;z-index:20;display:flex;align-items:center;gap:4px;padding:8px;background:#e9e6fa;border-radius:14px;color:#1b1844}
 .cfh-notes-selection[hidden],.cfh-notes-head[hidden]{display:none!important}
-.cfh-notes-selection button{display:grid;place-items:center;flex:0 0 38px;width:38px;height:42px;margin:0;padding:7px;background:transparent;color:inherit}
+.cfh-notes-selection button{display:grid;place-items:center;flex:0 0 clamp(30px,9vw,38px);width:clamp(30px,9vw,38px);height:42px;margin:0;padding:5px;background:transparent;color:inherit}
 .cfh-notes-selection span{flex:1;min-width:0;font:600 14px Arial,sans-serif}
 .cfh-notes-selection svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cfh-notes-selecting .cfh-note-card input,.cfh-notes-selecting .cfh-note-card button{pointer-events:none}
