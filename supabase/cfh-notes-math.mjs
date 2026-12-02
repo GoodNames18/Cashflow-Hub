@@ -3,8 +3,8 @@ const identifierPattern=/[A-Za-z][A-Za-z0-9_]*/y;
 const decimal=new Intl.NumberFormat('en-PH',{maximumFractionDigits:8});
 const pesos=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'});
 
-function evaluate(source,variables){
- const expression=source.trim().replace(/[×÷−]/g,character=>({'×':'*','÷':'/','−':'-'})[character]);
+function evaluate(source,variables,previous){
+ const expression=(previous?'@':'')+source.trim().replace(/[×÷−]/g,character=>({'×':'*','÷':'/','−':'-'})[character]);
  if(!expression||expression.length>240)return null;
  let index=0;
  function take(pattern){
@@ -20,6 +20,7 @@ function evaluate(source,variables){
   return token;
  }
  function primary(){
+  if(previous&&take('@'))return previous;
   if(take('(')){
    const value=sum();
    if(!take(')'))throw Error();
@@ -63,23 +64,28 @@ function evaluate(source,variables){
  }catch{return null;}
 }
 
+const isContinuation=text=>/^[+*\/×÷−-]/.test(text);
+
 export function noteMathResults(text){
  const variables=new Map(),results=[];
  let start=0;
  for(const line of text.split('\n')){
-  const equals=line.indexOf('=');
-  if(equals>=0&&equals===line.lastIndexOf('=')){
-   const lhs=line.slice(0,equals).trim(),rhs=line.slice(equals+1).trim();
-   if(/^[A-Za-z][A-Za-z0-9_]*$/.test(lhs)&&rhs){
-    const value=evaluate(rhs,variables);
-    if(value)variables.set(lhs,value);
-    else variables.delete(lhs);
-   }else if(!rhs||/^(?:g|kg|mg|ml|l|tsp|tbsp|cloves?|pcs?|people|shares?|units?)$/i.test(rhs)){
-    const expression=lhs.slice(lhs.lastIndexOf(':')+1).trim().replace(/^[•]\s*/,'');
-    // A label can precede a numeric calculation, as in "BDO 15,400-1,400=".
-    const labeled=expression.match(/^[\p{L}][\p{L} _]*\s+(?=₱?\s*(?:\d|\.\d))(.+)$/u);
-    const value=evaluate(expression,variables)??(labeled?evaluate(labeled[1],variables):null);
-    if(value)results.push({offset:start+equals+1,text:(value.currency?pesos:decimal).format(value.value===0?0:value.value)});
+  const segments=line.split('=');
+  const first=segments[0].trim(),last=segments.at(-1).trim();
+  if(segments.length===2&&/^[A-Za-z][A-Za-z0-9_]*$/.test(first)&&last){
+   const value=evaluate(last,variables);
+   if(value)variables.set(first,value);
+   else variables.delete(first);
+  }else if(segments.length>1&&(!last||isContinuation(last)||/^(?:g|kg|mg|ml|l|tsp|tbsp|cloves?|pcs?|people|shares?|units?)$/i.test(last))){
+   const expression=first.slice(first.lastIndexOf(':')+1).trim().replace(/^[•]\s*/,'');
+   const labeled=expression.match(/^[\p{L}][\p{L} _]*\s+(?=₱?\s*(?:\d|\.\d))(.+)$/u);
+   let value=evaluate(expression,variables)??(labeled?evaluate(labeled[1],variables):null);
+   let offset=start;
+   for(let i=0;i<segments.length-1&&value;i++){
+    offset+=segments[i].length+1;
+    results.push({offset,text:(value.currency?pesos:decimal).format(value.value===0?0:value.value)});
+    const next=segments[i+1].trim();
+    value=isContinuation(next)?evaluate(next,variables,value):null;
    }
   }
   start+=line.length+1;

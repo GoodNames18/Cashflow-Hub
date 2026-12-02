@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v195-notes-format-math';
+const CACHE_NAME = 'cashflow-hub-v196-notes-math-chain';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

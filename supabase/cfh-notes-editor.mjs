@@ -81,13 +81,22 @@ export function createNoteFlow(host,{changed}){
   const backwards=e.inputType.includes('Backward'),node=r.startContainer,offset=r.startOffset;
   const adjacent=node.nodeType===3?(backwards&&offset===0?node.previousSibling:!backwards&&offset===node.length?node.nextSibling:null):node.childNodes[backwards?offset-1:offset];
   if(adjacent?.dataset?.audioId)e.preventDefault();
+  if(backwards&&adjacent?.hasAttribute?.('data-note-math-result')){
+   const expression=adjacent.previousSibling;
+   if(expression?.nodeType!==Node.TEXT_NODE||!expression.data.endsWith('='))return;
+   e.preventDefault();
+   expression.deleteData(expression.length-1,1);
+   caretAfter(expression);
+   adjacent.remove();
+   changed();
+  }
  });
  host.addEventListener('keydown',e=>{if(e.key==='Escape'&&cancelMove()){e.preventDefault();e.stopPropagation();}});
  window.addEventListener('blur',cancelMove);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelMove();});
  return {
   bindAudio,cancelMove,
   renderMath(){
-   for(const marker of host.querySelectorAll('[data-note-math-result]'))marker.remove();
+   const stale=new Set(host.querySelectorAll('[data-note-math-result]'));
    const anchors=[];
    const text=readNoteContent(host,(node,offset)=>anchors.push({node,offset})).map(part=>part.text??'').join('');
    let index=anchors.length-1;
@@ -97,12 +106,22 @@ export function createNoteFlow(host,{changed}){
     const {node,offset}=anchors[index];
     const position=result.offset-offset;
     if(node.nodeValue[position-1]!=='=')continue;
-    const marker=document.createElement('span');
+    const existing=position===node.length&&node.nextSibling?.hasAttribute?.('data-note-math-result')?node.nextSibling:null;
+    const marker=existing||document.createElement('span');
+    const output=' '+result.text+(/^[^\s]/.test(text.slice(result.offset))?' ':'');
+    if(marker.textContent!==output)marker.textContent=output;
+    if(existing){
+     stale.delete(marker);
+     continue;
+    }
     marker.dataset.noteMathResult='';
     marker.contentEditable='false';
-    marker.textContent=' '+result.text+(/^[^\s]/.test(text.slice(result.offset))?' ':'');
+    const s=selection(),range=s?.rangeCount?s.getRangeAt(0):null;
+    const atEquals=range?.collapsed&&range.startContainer===node&&range.startOffset===position;
     node.splitText(position).before(marker);
+    if(atEquals)caretAfter(marker);
    }
+   for(const marker of stale)marker.remove();
   },
   read:attachments=>normalizeNoteContent(readNoteContent(host),attachments),
   focusEnd(){host.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(host);r.collapse(false);const s=selection();s?.removeAllRanges();s?.addRange(r);},
