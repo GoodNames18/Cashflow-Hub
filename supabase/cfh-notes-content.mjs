@@ -1,8 +1,9 @@
 // Notes store text and audio positions as data, never editable HTML.
 const formatKeys=['size','b','i','u','s'];
+const isColor=value=>/^#[0-9a-f]{6}$/i.test(value||'');
 function normalizeFormat(format){
  const size=['h1','h2','body'].includes(format?.size)?format.size:null;
- return Object.fromEntries(formatKeys.flatMap(k=>k==='size'?(size?[[k,size]]:[]):format?.[k]===true?[[k,true]]:[]));
+ return {...(isColor(format?.background)?{background:format.background}:{}),...Object.fromEntries(formatKeys.flatMap(k=>k==='size'?(size?[[k,size]]:[]):format?.[k]===true?[[k,true]]:[]))};
 }
 export function applyNoteFormat(node,format){
  const f=normalizeFormat(format);
@@ -23,6 +24,12 @@ export function makeNoteText(part){
   font.size={h1:'6',h2:'5',body:'3'}[part.format.size];
   font.append(node);node=font;
  }
+ if(part.format.background){
+  const section=document.createElement('span');
+  section.dataset.noteBackground=part.format.background;
+  section.style.backgroundColor=part.format.background;
+  section.append(node);node=section;
+ }
  return node;
 }
 export function normalizeNoteContent(parts,attachments=[]){
@@ -33,6 +40,8 @@ export function normalizeNoteContent(parts,attachments=[]){
    const format=normalizeFormat(part.format),hasFormat=Object.keys(format).length>0,previous=out.at(-1);
    if(previous?.type==='text'&&JSON.stringify(previous.format||{})===JSON.stringify(format))previous.text+=text;
    else out.push({type:'text',text,...(hasFormat?{format}:{})});
+  }else if(part?.type==='check'&&typeof part.text==='string'){
+   out.push({type:'check',text:part.text,checked:part.checked===true});
   }else if(part?.type==='audio'&&allowed.has(part.id)&&!seen.has(part.id)){seen.add(part.id);out.push({type:'audio',id:part.id});}
  }
  return out;
@@ -45,7 +54,7 @@ export function noteContent(note){
  if(note.bodyAfter)parts.push({type:'text',text:(audio.length?' ':'')+note.bodyAfter});
  return normalizeNoteContent(parts,note.attachments);
 }
-export function contentText(parts){return parts.map(p=>p.type==='text'?p.text:'').join('');}
+export function contentText(parts){return parts.map(p=>p.type==='text'?p.text:p.type==='check'?'\n'+p.text+'\n':'').join('');}
 // Preserve browser-created paragraph breaks, but do not read player labels.
 export function readNoteContent(host,onText){
  const out=[];let offset=0;const text=(value,node,format)=>{if(value){if(node)onText?.(node,offset);out.push({type:'text',text:value,...(format&&Object.keys(format).length?{format}:{})});offset+=value.length;}};
@@ -60,9 +69,15 @@ export function readNoteContent(host,onText){
   if(node.nodeType===3){text(node.nodeValue,node,format);return;}
   if(node.nodeType!==1)return;
   if(node.hasAttribute?.('data-note-math-result'))return;
+  if(node.hasAttribute('data-note-inline-check')){
+   out.push({type:'check',text:node.querySelector('input[type=text]').value,checked:node.querySelector('input[type=checkbox]').checked});
+   if(onText){out.push({type:'text',text:'\n'});offset++;}
+   return;
+  }
   if(node.dataset?.audioId){out.push({type:'audio',id:node.dataset.audioId});return;}
   if(node.tagName==='BR'){text('\n');return;}
   const next={...format};
+  if(isColor(node.dataset.noteBackground))next.background=node.dataset.noteBackground;
   const mark={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',DEL:'s'}[node.tagName];
   if(mark)next[mark]=true;
   if(node.tagName==='FONT'){
