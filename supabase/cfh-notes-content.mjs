@@ -173,7 +173,6 @@ export function stripNoteColorTags(text,palette){
 }
 export function noteCardBackground(note,palette){
  const fallback=palette[note.color]||palette.white||'#ffffff';
- if(note.passwordLock)return fallback;
  const raw=note.kind==='list'?(note.items||[]).map(item=>item.text||'').join('\n'):[note.body||'',note.bodyAfter||''].join('\n');
  const found=[];
  for(const match of raw.matchAll(/\[([a-z]+|#[0-9a-f]{6})\]/gi)){
