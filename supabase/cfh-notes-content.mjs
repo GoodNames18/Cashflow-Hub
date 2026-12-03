@@ -152,6 +152,9 @@ export function checklistRowColors(items,palette,fallback){
   const raw=item.text||'';
   const tags=[...raw.matchAll(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi)].filter(m=>m[2].startsWith('#')||Object.hasOwn(palette,m[2].toLowerCase()));
   let color=active;
+  const transition=tags.findIndex((tag,i)=>tag[1]&&tags[i+1]&&!tags[i+1][1]&&/^\s*$/.test(raw.slice(tag.index+tag[0].length,tags[i+1].index)));
+  const resolve=tag=>tag[2].startsWith('#')?tag[2].toLowerCase():palette[tag[2].toLowerCase()];
+  const split=transition>=0?[resolve(tags[transition]),resolve(tags[transition+1])]:null;
   for(const token of tags){
    const key=token[2].toLowerCase(),value=key.startsWith('#')?key:palette[key];
    hasColors=true;
@@ -159,7 +162,25 @@ export function checklistRowColors(items,palette,fallback){
    else active=fallback;
   }
   const text=raw.replace(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi,(tag,slash,key)=>key.startsWith('#')||Object.hasOwn(palette,key.toLowerCase())?'':tag);
-  rows.set(item.id,{color,text:tags.length?text.trim():text});last=color;
+  rows.set(item.id,{color,...(split?{split}:{}),text:tags.length?text.trim():text});last=split?.[1]||color;
  }
  return {rows,hasColors,last,active};
+}
+
+// Recognized tags only: leave unrelated bracketed content untouched.
+export function stripNoteColorTags(text,palette){
+ return String(text||'').replace(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi,(tag,slash,key)=>key.startsWith('#')||Object.hasOwn(palette,key.toLowerCase())?'':tag);
+}
+export function noteCardBackground(note,palette){
+ const fallback=palette[note.color]||palette.white||'#ffffff';
+ if(note.passwordLock)return fallback;
+ const raw=note.kind==='list'?(note.items||[]).map(item=>item.text||'').join('\n'):[note.body||'',note.bodyAfter||''].join('\n');
+ const found=[];
+ for(const match of raw.matchAll(/\[([a-z]+|#[0-9a-f]{6})\]/gi)){
+  const key=match[1].toLowerCase(),color=key.startsWith('#')?key:Object.hasOwn(palette,key)?palette[key]:null;
+  if(color&&!found.includes(color.toLowerCase()))found.push(color.toLowerCase());
+ }
+ if(!found.length)return fallback;
+ if(found.length===1)return found[0];
+ return 'linear-gradient(to bottom, '+found.join(', ')+')';
 }

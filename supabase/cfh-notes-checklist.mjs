@@ -90,14 +90,17 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   for(const row of host.querySelectorAll('[data-check-id]')){
    const data=layout.rows.get(row.dataset.checkId)||layout.rows.get(row.dataset.blankFor);
    const color=data?.color||last;
+   const split=layout.rows.has(row.dataset.checkId)?data?.split:null;
    row.style.setProperty('--cfh-check-row-color',color);
-   row.dataset.colorBackground=color;
+   row.style.setProperty('--cfh-check-row-paint',split?'linear-gradient(to bottom, '+split[0]+' 50%, '+split[1]+' 50%)':color);
+   row.dataset.colorBackground=split?.[0]||color;
+   if(split)row.dataset.colorBottom=split[1];else delete row.dataset.colorBottom;
    const field=row.querySelector('textarea');
    if(data&&field&&field!==document.activeElement){
     const value=note.showColorTags?note.items.find(item=>item.id===row.dataset.checkId)?.text:data.text;
     if(value!==undefined&&layout.rows.has(row.dataset.checkId)&&field.value!==value)field.value=value;
    }
-   if(row.closest('.cfh-check-pending'))last=color;
+   if(row.closest('.cfh-check-pending'))last=split?.[1]||color;
   }
   const first=pending?.querySelector('[data-check-id]')?.dataset.colorBackground||fallback;
   for(const control of host.querySelectorAll('#cfhNotesAddItem,.cfh-check-completed-toggle')){control.style.setProperty('--cfh-check-row-color',last);control.dataset.colorBackground=last;}

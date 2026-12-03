@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v205-live-checklist-colors';
+const CACHE_NAME = 'cashflow-hub-v206-card-gradients';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
