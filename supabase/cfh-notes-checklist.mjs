@@ -1,7 +1,7 @@
 import {formatTextField} from './cfh-number-format.mjs';
 import {checklistMathResults} from './cfh-notes-math.mjs';
 import {nameTotals} from './cfh-notes-tools.mjs';
-import {applyNoteFormat} from './cfh-notes-content.mjs';
+import {applyNoteFormat,checklistRowColors} from './cfh-notes-content.mjs';
 import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder} from './cfh-notes-model.mjs';
 
 const timestampFormat=new Intl.DateTimeFormat('en-PH',{
@@ -38,7 +38,7 @@ export function checklistNameCompletion(value,items,excludeId){
  return {value:suggested,start:match[1].length+capitalized.length,...(accepted!==suggested&&suggested.length>match[1].length+capitalized.length?{accepted}:{})};
 }
 
-export function createChecklist(host,addButton,{changed,id}){
+export function createChecklist(host,addButton,{changed,id,palette={},colorsChanged=()=>{}}){
  let note=null,moving=null,swipe=null,suppressSwipeClick=false,hold=null,rowMenu=null,dateOffset=0;
  const style=document.createElement('style');
  style.textContent=`
@@ -82,10 +82,31 @@ export function createChecklist(host,addButton,{changed,id}){
  document.head.append(style);
  const blanks=new Map();
  let fitFrame=null;
+ function paintRows(){
+  if(!note||note.kind!=='list')return;
+  const fallback=palette[note.color]||'#ffffff',layout=checklistRowColors(note.items,palette,fallback);
+  const pending=host.querySelector('.cfh-check-pending');
+  let last=layout.last;
+  for(const row of host.querySelectorAll('[data-check-id]')){
+   const data=layout.rows.get(row.dataset.checkId)||layout.rows.get(row.dataset.blankFor);
+   const color=data?.color||last;
+   row.style.setProperty('--cfh-check-row-color',color);
+   row.dataset.colorBackground=color;
+   const field=row.querySelector('textarea');
+   if(data&&field&&field!==document.activeElement){
+    const value=note.showColorTags?note.items.find(item=>item.id===row.dataset.checkId)?.text:data.text;
+    if(value!==undefined&&layout.rows.has(row.dataset.checkId)&&field.value!==value)field.value=value;
+   }
+   if(row.closest('.cfh-check-pending'))last=color;
+  }
+  const first=pending?.querySelector('[data-check-id]')?.dataset.colorBackground||fallback;
+  for(const control of host.querySelectorAll('#cfhNotesAddItem,.cfh-check-completed-toggle')){control.style.setProperty('--cfh-check-row-color',last);control.dataset.colorBackground=last;}
+  colorsChanged(layout.hasColors,first,last);
+ }
  function queueFit(){
   if(fitFrame!==null)return;
   fitFrame=requestAnimationFrame(()=>{
-   fitFrame=null;refreshTotals();
+   fitFrame=null;paintRows();refreshTotals();
    const fields=[...host.querySelectorAll('textarea')].filter(field=>!field.closest('[hidden]'));
    const area=host.closest('.cfh-note-editor-content'),scroll=area?.scrollTop;
    for(const field of fields)field.style.height='0px';
@@ -178,7 +199,7 @@ export function createChecklist(host,addButton,{changed,id}){
  function insertBlank(divider,dividerRow){
   const item={id:id(),text:'',checked:false};
   const row=makeRow(item,divider);
-  blanks.set(divider.id,item);dividerRow.before(row);
+  blanks.set(divider.id,item);dividerRow.before(row);queueFit();
  }
 
  function endSwipe(reset=true){
@@ -294,9 +315,9 @@ export function createChecklist(host,addButton,{changed,id}){
   }
   return grip;
  }
- function refreshTotals(){const calculations=note?.showRightTotal===true?checklistMathResults(note?.items):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=note?.showRightTotal===true?nameTotals(note?.items):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
+ function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:checklistRowColors([item],palette,'').rows.get(item.id).text}));const calculations=note?.showRightTotal===true?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=note?.showRightTotal===true?nameTotals(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
  function makeRow(item,blankFor=null){
-  const row=document.createElement('div');row.className='cfh-note-check-row'+(item.checked?' is-checked':'');row.dataset.checkId=item.id;
+  const row=document.createElement('div');row.className='cfh-note-check-row'+(item.checked?' is-checked':'');row.dataset.checkId=item.id;if(blankFor)row.dataset.blankFor=blankFor.id;
   const fixed=!!(item.pinned||item.divider||blankFor);
   if(fixed)row.dataset.fixed='true';
   let grip=makeGrip(item,row,fixed);
@@ -352,7 +373,7 @@ export function createChecklist(host,addButton,{changed,id}){
     const index=note.items.indexOf(blankFor),dividerRow=rowFor(blankFor);
     if(index<0||!dividerRow)return;
     note.items.splice(index,0,item);
-    blankFor=null;check.disabled=false;delete row.dataset.fixed;
+    blankFor=null;delete row.dataset.blankFor;check.disabled=false;delete row.dataset.fixed;
     const liveGrip=makeGrip(item,row,false);grip.replaceWith(liveGrip);grip=liveGrip;
     insertBlank(note.items[index+1],dividerRow);
     timestamp.textContent=itemTimestamp(item);
@@ -381,8 +402,8 @@ export function createChecklist(host,addButton,{changed,id}){
    else if(e.key==='Backspace'&&!text.value){e.preventDefault();if(!blankFor)remove(item);}
   };
   const removeButton=document.createElement('button');removeButton.type='button';removeButton.className='cfh-check-remove';removeButton.textContent='×';removeButton.setAttribute('aria-label','Delete list item');removeButton.onpointerdown=e=>e.preventDefault();removeButton.onclick=()=>{if(!blankFor)remove(item);};
-  text.onfocus=()=>{if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
-   row.classList.remove('is-editing');fit(text);
+  text.onfocus=()=>{if(text.value!==item.text){text.value=item.text||'';text.setSelectionRange(text.value.length,text.value.length);}if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
+   row.classList.remove('is-editing');paintRows();fit(text);
    if(hasDivider()&&!item.pinned&&!item.divider&&!item.text.trim()&&row.isConnected&&!blankFor){
     row.remove();
    }
@@ -404,12 +425,12 @@ export function createChecklist(host,addButton,{changed,id}){
    pending.append(row);
    if(item.divider)insertBlank(item,row);
   }
-  addButton.hidden=!!divided;host.append(pending,addButton);
+  addButton.hidden=!!divided;host.append(pending,addButton);paintRows();
   const checked=note.items.filter(inCompleted);if(!checked.length)return;
   const toggle=document.createElement('button');toggle.type='button';toggle.className='cfh-check-completed-toggle';const expanded=note.checkedExpanded!==false;toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls','cfhNotesCheckedItems');
   toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';const label=document.createElement('span');label.textContent=checked.length+' checked '+(checked.length===1?'item':'items');toggle.append(label);
   const completed=document.createElement('div');completed.id='cfhNotesCheckedItems';completed.hidden=!expanded;completed.className='cfh-check-completed';for(const item of checked)completed.append(makeRow(item));
-  toggle.onclick=()=>{note.checkedExpanded=!expanded;changed();render(note);host.querySelector('.cfh-check-completed-toggle')?.focus({preventScroll:true});};host.append(toggle,completed);
+  toggle.onclick=()=>{note.checkedExpanded=!expanded;changed();render(note);host.querySelector('.cfh-check-completed-toggle')?.focus({preventScroll:true});};host.append(toggle,completed);paintRows();
  }
  function remove(item){
   const peers=note.items.filter(i=>!!inCompleted(i)===!!inCompleted(item)),index=peers.indexOf(item),next=peers[index+1]||peers[index-1];
@@ -436,5 +457,5 @@ export function createChecklist(host,addButton,{changed,id}){
  host.addEventListener('keydown',e=>{if(e.key==='Escape'&&moving){e.preventDefault();e.stopPropagation();finishMove(false);}},{capture:true});
  window.addEventListener('blur',()=>{cancelHold();endSwipe();finishMove(false);});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHold();endSwipe();finishMove(false);}});
  window.addEventListener('resize',()=>{if(!host.closest('#cfhNotesEditor')?.hidden)queueFit();});
- return {render,add,cancelMove:()=>{cancelHold();if(rowMenu?.open){rowMenu.close();return true;}if(endSwipe())return true;if(!moving)return false;finishMove(false);return true;}};
+ return {render,add,repaint:queueFit,cancelMove:()=>{cancelHold();if(rowMenu?.open){rowMenu.close();return true;}if(endSwipe())return true;if(!moving)return false;finishMove(false);return true;}};
 }

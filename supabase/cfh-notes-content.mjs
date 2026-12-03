@@ -144,3 +144,22 @@ export function checklistColorParts(items,palette){
   return [{type:'text',text:before.join(' ')},row,{type:'text',text:after.join(' ')+'\n'}];
  });
 }
+
+// Resolve colors in stored order, including completed rows and blank entries.
+export function checklistRowColors(items,palette,fallback){
+ const rows=new Map();let active=fallback,hasColors=false,last=fallback;
+ for(const item of items||[]){
+  const raw=item.text||'';
+  const tags=[...raw.matchAll(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi)].filter(m=>m[2].startsWith('#')||Object.hasOwn(palette,m[2].toLowerCase()));
+  let color=active;
+  for(const token of tags){
+   const key=token[2].toLowerCase(),value=key.startsWith('#')?key:palette[key];
+   hasColors=true;
+   if(!token[1]){active=value;if(!item.divider||!tags[0][1])color=value;}
+   else active=fallback;
+  }
+  const text=raw.replace(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi,(tag,slash,key)=>key.startsWith('#')||Object.hasOwn(palette,key.toLowerCase())?'':tag);
+  rows.set(item.id,{color,text:tags.length?text.trim():text});last=color;
+ }
+ return {rows,hasColors,last,active};
+}
