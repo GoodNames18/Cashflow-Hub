@@ -120,3 +120,25 @@ export function noteColorLayout(parts,palette){
  plain(cursor,source.length);
  return groups.filter(group=>group.some(cell=>cell.color||cell.parts.some(part=>part.type!=='text'||part.text.trim())));
 }
+
+export function checklistColorParts(items,palette){
+ return (items||[]).flatMap(item=>{
+  const original=item.text||'';
+  const tags=[...original.matchAll(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi)].filter(match=>match[2].startsWith('#')||Object.hasOwn(palette,match[2].toLowerCase()));
+  let text=original;
+  for(const match of tags.slice().reverse())text=text.slice(0,match.index)+text.slice(match.index+match[0].length);
+  if(tags.length&&!text.trim()&&!item.divider)return [{type:'text',text:original+'\n'}];
+  const row={type:'check',text:tags.length?text.trim():text,checked:!!item.checked,itemId:item.id,format:item.format,divider:item.divider};
+  if(!tags.length)return [row,{type:'text',text:'\n'}];
+  // An opening tag on a row includes that row; a closing tag includes it too.
+  const before=[],after=[];
+  for(const tag of tags){
+   if(!tag[1])before.push(tag[0]);else after.push(tag[0]);
+  }
+  if(before.length&&after.length&&tags[0][1]){
+   // A closing/opening pair starts the next section on this row.
+   return [{type:'text',text:tags.map(tag=>tag[0]).join(' ')},row,{type:'text',text:'\n'}];
+  }
+  return [{type:'text',text:before.join(' ')},row,{type:'text',text:after.join(' ')+'\n'}];
+ });
+}

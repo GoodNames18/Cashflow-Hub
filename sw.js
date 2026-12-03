@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v201-note-color-tags';
+const CACHE_NAME = 'cashflow-hub-v202-checklist-color-tags';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

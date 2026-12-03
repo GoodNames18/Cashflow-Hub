@@ -5,7 +5,7 @@ import {formatReminderDate,createReminderDateField} from './cfh-reminder-date.mj
 import {createSheetDismissal} from './cfh-sheet-dismiss.mjs';
 import {createNoteSelection,updateSelectedNotes} from './cfh-notes-selection.mjs';
 import {createLabelPicker,createDeleteConfirmation,installOptionsGestures} from './cfh-notes-labels.mjs';
-import {copyNoteData,copyNoteBatch,noteShareText,canRestoreChecklist} from './cfh-notes-tools.mjs';
+import {copyNoteData,copyNoteBatch,noteShareText,canRestoreChecklist,nameTotals} from './cfh-notes-tools.mjs';
 import {createNoteFind} from './cfh-notes-find.mjs';
 import {createNoteHistory} from './cfh-notes-history.mjs';
 import {createNoteImage} from './cfh-notes-image.mjs';
@@ -13,7 +13,7 @@ import {displayNoteMath,checklistMathResults,displayMathResults,noteMathResults}
 import {createNotesSync} from './cfh-notes-sync.mjs';
 import {createChecklist} from './cfh-notes-checklist.mjs';
 import {startRecordingWave} from './cfh-notes-wave.mjs';
-import {noteContent,normalizeNoteContent,makeNoteText,applyNoteFormat,contentText,noteColorLayout} from './cfh-notes-content.mjs';
+import {noteContent,normalizeNoteContent,makeNoteText,applyNoteFormat,contentText,noteColorLayout,checklistColorParts} from './cfh-notes-content.mjs';
 import {createNoteFlow} from './cfh-notes-editor.mjs';
 import {noteMatches,compareNotes,changeNoteState,checklistFromText,removeLabel,customNoteIds,reorderVisibleNotes} from './cfh-notes-model.mjs';
 const KEY='cfh_notes_v1',$=id=>document.getElementById(id),uid=()=>crypto.randomUUID();
@@ -161,12 +161,7 @@ const colorEditor=$('cfhNotesAudioAttachments');
 const colorChecklist=$('cfhNotesChecklist');
 function colorSourceParts(){
  if(draft.kind!=='list')return noteContent(draft).map((part,index)=>({...part,sourceIndex:index}));
- return (draft.items||[]).flatMap(item=>{
-  const tag=(item.text||'').trim();
-  const matches=[...tag.matchAll(/\[\/?([a-z]+|#[0-9a-f]{6})\]/gi)];
-  if(matches.length&&!tag.replace(/\[\/?(?:[a-z]+|#[0-9a-f]{6})\]/gi,'').trim()&&matches.every(match=>match[1].startsWith('#')||Object.hasOwn(colors,match[1].toLowerCase())))return [{type:'text',text:item.text+'\n'}];
-  return [{type:'check',text:item.text||'',checked:!!item.checked,itemId:item.id,format:item.format,divider:item.divider},{type:'text',text:'\n'}];
- });
+ return checklistColorParts(draft.items,colors);
 }
 function revealColorSource(focus=false){
  colorPreview.hidden=true;
@@ -180,7 +175,9 @@ function updateColorPreview(){
  colorPreview.replaceChildren();
  const checks=[...colorEditor.querySelectorAll('[data-note-inline-check]')];
  const sourceChecks=parts.filter(part=>part.type==='check');
- const calculations=draft.kind==='list'?checklistMathResults(draft.items):new Map();
+ const visibleItems=parts.filter(part=>part.itemId).map(part=>({...draft.items.find(item=>item.id===part.itemId),text:part.text}));
+ const calculations=draft.showRightTotal===true?checklistMathResults(visibleItems):new Map();
+ const totals=draft.showRightTotal===true?nameTotals(visibleItems):new Map();
  for(const group of layout){
   const row=el('div','cfh-note-color-row');row.style.gridTemplateColumns='repeat('+group.length+',minmax(0,1fr))';
   for(const cell of group){
@@ -211,7 +208,7 @@ function updateColorPreview(){
       }
       saveDraft();updateColorPreview();
      };
-     line.append(check,label);section.append(line);
+     line.append(check,label);if(totals.has(part.itemId))line.append(el('span','cfh-note-color-total',totals.get(part.itemId)));section.append(line);
     }else if(part.type==='audio')section.append(button('Audio recording',()=>revealColorSource(true)));
    }
    row.append(section);
@@ -640,10 +637,10 @@ function showNoteSettings(){
  const total=optionsRow(body,'Show totals on the right','check',()=>{
   draft.showRightTotal=draft.showRightTotal!==true;
   window.getSelection()?.removeAllRanges();savedFormatRange=null;
-  renderChecklist();total.setAttribute('aria-checked',String(draft.showRightTotal));saveDraft();
+  renderChecklist();total.setAttribute('aria-checked',String(draft.showRightTotal));total.blur();saveDraft();
  });
  total.setAttribute('role','switch');total.setAttribute('aria-checked',String(draft.showRightTotal===true));
- const tags=optionsRow(body,'Show color tags','palette',()=>{draft.showColorTags=!draft.showColorTags;tags.setAttribute('aria-checked',String(draft.showColorTags));saveDraft();updateColorPreview();});
+ const tags=optionsRow(body,'Show color tags','palette',()=>{draft.showColorTags=!draft.showColorTags;tags.setAttribute('aria-checked',String(draft.showColorTags));tags.blur();saveDraft();updateColorPreview();});
  tags.setAttribute('role','switch');tags.setAttribute('aria-checked',String(!!draft.showColorTags));
  if(draft.kind!=='list'){
   const range=noteOptionsRange();
@@ -769,12 +766,16 @@ const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 .cfh-note-color-check{display:flex;align-items:center;gap:8px}
 .cfh-note-color-check input{flex:0 0 20px;width:20px;height:20px;margin:0;accent-color:#009d7b}
 .cfh-note-color-check .is-checked{text-decoration:line-through}
+.cfh-note-color-total{margin-left:auto;color:#087959;font-size:11px;text-align:right;flex-shrink:0}
 .cfh-note-color-math{color:#087959;font-weight:600}
 .cfh-note-inline-check{display:flex;align-items:center;gap:8px;min-height:1lh;margin:0;padding:0}
 .cfh-note-inline-check input[type=checkbox]{appearance:none;flex:0 0 auto;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:inherit}
 .cfh-note-inline-check input[type=checkbox]:checked::after{content:'✓';font-weight:700}
 .cfh-note-inline-check input[type=text]{flex:1;min-width:0;height:1lh;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit}
 .cfh-note-inline-check input:checked + input{text-decoration:line-through}
+#cfhNotesMorePanel button[role=switch]:hover{background:transparent}
+#cfhNotesMorePanel button[role=switch]:active{background:#1b184411}
+#cfhNotesMorePanel button[role=switch]:focus-visible{background:transparent;outline:2px solid #009d7b;outline-offset:-2px}
 #cfhNotesMorePanel [role=switch]::after{content:'Off';margin-left:auto}
 #cfhNotesMorePanel [role=switch][aria-checked=true]::after{content:'On'}
 #cfhNotesMorePanel form,#cfhNotesUtility form{display:grid;gap:10px}
