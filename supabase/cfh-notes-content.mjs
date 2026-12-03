@@ -88,3 +88,35 @@ export function readNoteContent(host,onText){
  }
  children(host,{});return out;
 }
+
+// Color tags are stored verbatim, so editing or removing a tag never loses note content.
+export function noteColorLayout(parts,palette){
+ const segments=[];let source='';
+ for(const part of parts||[]){
+  const value=part.type==='text'?part.text:'\uFFFC';
+  segments.push({part,start:source.length,end:source.length+value.length});
+  source+=value;
+ }
+ const tokens=[...source.matchAll(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi)].filter(match=>/^#/.test(match[2])||Object.hasOwn(palette,match[2].toLowerCase()));
+ const slice=(start,end)=>segments.flatMap(({part,start:a,end:b})=>{
+  if(b<=start||a>=end)return [];
+  return part.type==='text'?[{...part,text:part.text.slice(Math.max(0,start-a),Math.min(b,end)-a)}]:[part];
+ });
+ const groups=[];let cursor=0,lastClose=-1,hasColors=false;
+ const plain=(start,end)=>{if(start<end)groups.push([{parts:slice(start,end)}]);};
+ for(let i=0;i<tokens.length-1;i++){
+  const open=tokens[i],close=tokens[i+1];
+  if(open[1]||!close[1]||open[2].toLowerCase()!==close[2].toLowerCase())continue;
+  const between=source.slice(cursor,open.index),sideBySide=lastClose===cursor&&/^[ \t]*$/.test(between);
+  if(!sideBySide)plain(cursor,open.index);
+  let start=open.index+open[0].length,end=close.index;
+  if(source[start]==='\n')start++;
+  if(end>start&&source[end-1]==='\n')end--;
+  const key=open[2].toLowerCase(),cell={color:key.startsWith('#')?key:palette[key],parts:slice(start,end)};
+  if(sideBySide)groups.at(-1).push(cell);else groups.push([cell]);
+  cursor=close.index+close[0].length;lastClose=cursor;hasColors=true;i++;
+ }
+ if(!hasColors)return null;
+ plain(cursor,source.length);
+ return groups.filter(group=>group.some(cell=>cell.color||cell.parts.some(part=>part.type!=='text'||part.text.trim())));
+}

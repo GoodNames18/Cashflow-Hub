@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v200-notes-selection-toolbar';
+const CACHE_NAME = 'cashflow-hub-v201-note-color-tags';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
