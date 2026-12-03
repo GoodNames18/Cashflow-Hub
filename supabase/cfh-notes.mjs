@@ -634,7 +634,7 @@ noteOptions.addEventListener('cancel',event=>{if(noteOptions.dataset.reminderPag
 noteOptions.addEventListener('close',()=>{noteOptions.hidden=true;$('cfhNotesMoreButton').setAttribute('aria-expanded','false');});
 Object.assign(paths,{lock:'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15 15l6 6',copy:'M8 3h13v15H8ZM3 7v15h13',share:'M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM5 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM8 10l7-4M8 14l7 4'});
 function optionsPage(title,main=false,backAction=showNoteOptions,background=selectedColor){
- noteOptions.style.removeProperty('height');
+ noteOptions.style.removeProperty('height');delete noteOptions.dataset.securityPage;
  noteOptionsDismissal.cancel();noteOptions.dataset.reminderPage=String(title==='Reminder');
  optionsBackAction=backAction;
  const parent=$('cfhNotesEditor').hidden?document.body:noteOptionsHome;if(noteOptions.parentNode!==parent)parent.append(noteOptions);
@@ -738,6 +738,7 @@ async function notePasswordHash(password,salt){
  return Array.from(new Uint8Array(bits),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
+// Legacy shared locks remain readable; new or changed locks always store a per-note salt and hash.
 const sharedSecurity=()=>notesSync.pref('noteSecurity');
 function currentCredential(note){return note.passwordLock?.hash===sharedLockMarker?sharedSecurity():note.passwordLock;}
 function lockoutKey(note){return KEY+':lockout:'+String(notesOwner||'local')+':'+(note.passwordLock?.hash===sharedLockMarker?'shared':note.id);}
@@ -764,35 +765,73 @@ function credentialField(type,label,{automatic=false,onComplete=()=>{}}={}){
  wrap.append(grid,status);if(!automatic)wrap.append(button('Clear pattern',()=>{sequence.length=0;update();}));
  return {node:wrap,value:()=>sequence.join(''),clear:()=>{sequence.length=0;update();},busy:v=>{blocked=v;}};
 }
-function credentialForm(body,type,label,submit,confirm=false){
- const form=el('form'),field=credentialField(type,type==='pin'?'6-digit PIN':type==='pattern'?'Pattern':'Password'),error=el('p','cfh-note-options-error');form.append(field.node);
- const repeat=confirm?credentialField(type,'Confirm '+type):null;if(repeat)form.append(el('p','','Confirm '+type),repeat.node);
- const action=el('button','cfh-note-options-primary',label);action.type='submit';error.setAttribute('role','status');form.append(action,error);
- form.onsubmit=async e=>{e.preventDefault();const value=field.value();if(type==='pin'&&!/^\d{6}$/.test(value)||type==='pattern'&&value.length<4){error.textContent='Enter a valid '+type+'.';return;}
- if(repeat&&value!==repeat.value()){error.textContent='Entries do not match.';return;}action.disabled=true;error.textContent='';try{if(!await submit(value))error.textContent='Incorrect '+type+'.';}catch(err){error.textContent=err.message||'Could not process security settings.';}finally{action.disabled=false;}};
- body.append(form);
+function securityTitle(body,title){
+ const dialog=body.closest('dialog');if(dialog===noteOptions){const back=dialog.querySelector('.cfh-note-options-head button');if(back)back.onclick=showNoteSettings;const heading=dialog.querySelector('h2');if(heading)heading.textContent=title;dialog.setAttribute('aria-label',title);dialog.dataset.securityPage='true';}
+ else $('cfhNotesUtilityTitle').textContent=title;
 }
-function chooseCredential(body,done){
- body.replaceChildren(el('p','cfh-note-options-hint','This lock controls access inside Cashflow Hub. Stored and synced notes are not encrypted by it.'));
+const credentialName=type=>type==='pin'?'PIN':type==='pattern'?'pattern':'password';
+function credentialForm(body,type,label,submit){
+ const form=el('form','cfh-security-form'),error=el('p','cfh-note-options-error');error.setAttribute('role','status');let busy=false;
+ const valid=()=>form.isConnected&&body.contains(form)&&body.closest('dialog')?.open;
+ async function attempt(value){
+  if(busy||!valid())return;busy=true;field.busy(true);error.textContent='';
+  try{if(type==='pin'&&!/^\d{6}$/.test(value)||type==='pattern'&&value.length<4||!value)throw Error(type==='pattern'?'Connect at least 4 dots.':'Enter a valid '+credentialName(type)+'.');
+   if(!await submit(value,valid))throw Error('Incorrect '+credentialName(type)+'.');
+  }catch(err){if(valid()){error.textContent=err.message||'Could not verify credential.';field.node.classList.add('cfh-credential-wrong');await new Promise(r=>setTimeout(r,420));field.clear();field.node.classList.remove('cfh-credential-wrong');}}
+  finally{busy=false;field.busy(false);if(valid()&&type!=='pattern')field.node.focus();}
+ }
+ const field=credentialField(type,label,{automatic:type!=='password',onComplete:attempt});
+ form.append(field.node,error);form.onsubmit=e=>{e.preventDefault();void attempt(field.value());};
+ if(type==='password'){const action=el('button','cfh-note-options-primary','Continue');action.type='submit';form.append(action);}
+ body.append(form);if(type!=='pattern')field.node.focus();
+}
+function chooseCredential(body,done,title='Set note protection'){
+ securityTitle(body,title);
+ body.replaceChildren(el('p','cfh-note-options-hint','Choose a lock for this note. This is an in-app lock, not encryption.'));
  for(const type of ['pin','pattern'])body.append(button(type==='pin'?'6-digit PIN':'Pattern',()=>{
-  body.replaceChildren(el('p','','Set '+(type==='pin'?'6-digit PIN':'pattern')));
-  credentialForm(body,type,'Save',async value=>{const salt=uid(),hash=await notePasswordHash(value,salt);if(!body.isConnected||!body.closest('dialog')?.open)throw Error('Security setup was closed.');notesSync.savePref('noteSecurity',{type,salt,hash});await done();return true;},true);
+  securityTitle(body,'Set '+credentialName(type));body.replaceChildren(el('p','cfh-note-options-hint',type==='pin'?'Enter a six-digit PIN.':'Draw your pattern.'));
+  credentialForm(body,type,'New '+credentialName(type),async (value,valid)=>{if(!valid())return false;
+   securityTitle(body,'Confirm '+credentialName(type));body.replaceChildren(el('p','cfh-note-options-hint','Enter the same '+credentialName(type)+' again.'));
+   credentialForm(body,type,'Confirm '+credentialName(type),async (repeat,valid)=>{
+    if(value!==repeat)throw Error('Entries do not match. Try again.');
+    const salt=uid(),hash=await notePasswordHash(value,salt);if(!valid())throw Error('Security setup was closed.');
+    await done({type,salt,hash},valid);return true;
+   });return true;
+  });
  }));
 }
 function openVerifiedNote(note){$('cfhNotesUtility').close();open(note.id,'text',unlockPermit);}
 function recoverNote(note,body,done){
- body.replaceChildren(el('p','','Verify your registered account email to reset the shared PIN or pattern.' ));
- const error=el('p','cfh-note-options-error'),send=button('Send verification code',async()=>{
-  send.disabled=true;error.textContent='';try{
-   if(!notesClient||!navigator.onLine)throw Error('Connect to the internet and sign in first.');
-   const {data,error:authError}=await notesClient.auth.getUser();if(authError||data.user?.id!==notesOwner||!data.user.email)throw Error('Could not verify your signed-in account.');
-   const email=data.user.email;const result=await notesClient.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(result.error)throw result.error;
-   body.replaceChildren(el('p','','Enter the verification code sent to your registered email.'));
-   const input=el('input');input.inputMode='numeric';input.autocomplete='one-time-code';input.setAttribute('aria-label','Email verification code');
-   const verify=button('Verify code',async()=>{verify.disabled=true;try{const {data,error:otpError}=await notesClient.auth.verifyOtp({email,token:input.value.trim(),type:'email'});if(otpError||data.user?.id!==notesOwner)throw Error('Incorrect or expired code.');if(!body.isConnected)return;chooseCredential(body,async()=>{setAttempts(note,{});await done();});}catch(e){error.textContent=e.message;}finally{verify.disabled=false;}});
-   body.append(input,verify,error);
-  }catch(e){error.textContent=e.message;send.disabled=false;}
- });body.append(send,error);
+ securityTitle(body,'Email recovery');
+ const owner=notesOwner,client=notesClient,original=JSON.stringify(note.passwordLock),active=()=>body.isConnected&&body.closest('dialog')?.open&&notesOwner===owner&&notesClient===client;
+ body.replaceChildren(el('p','cfh-note-options-hint','Verify your registered email to reset only this note.'));
+ const error=el('p','cfh-note-options-error');error.setAttribute('role','status');
+ const send=button('Send verification code',async()=>{await requestCode();});
+ async function requestCode(){
+  send.disabled=true;error.textContent='';
+  try{
+   if(!client||!navigator.onLine||!active())throw Error('Connect to the internet and sign in first.');
+   const {data,error:authError}=await client.auth.getUser();if(authError||data.user?.id!==owner||!data.user.email||!active())throw Error('Could not verify your signed-in account.');
+   const email=data.user.email;const result=await client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(result.error)throw result.error;if(!active())return;
+   showCode(email);
+  }catch(e){if(active())error.textContent=e.message||'Could not send code.';}finally{send.disabled=false;}
+ }
+ function showCode(email){
+  body.replaceChildren(el('p','cfh-note-options-hint','Enter the six-digit code sent to your registered email. Do not open a sign-in link.'));
+  const input=el('input');input.type='text';input.inputMode='numeric';input.maxLength=6;input.autocomplete='one-time-code';input.setAttribute('aria-label','Email verification code');input.placeholder='000000';
+  let busy=false;
+  async function verify(){
+   if(busy||!active()||!body.contains(input)||!/^\d{6}$/.test(input.value))return;busy=true;input.disabled=true;error.textContent='';
+   try{const {data,error:otpError}=await client.auth.verifyOtp({email,token:input.value,type:'email'});if(otpError||data.user?.id!==owner)throw Error('Incorrect or expired code.');
+    if(!active()||!body.contains(input))return;
+    chooseCredential(body,async (credential,valid)=>{if(!valid()||!active())throw Error('Recovery session closed.');const latest=read().find(n=>n.id===note.id);if(!latest||JSON.stringify(latest.passwordLock)!==original)throw Error('Note protection changed. Start recovery again.');await done(credential,valid);setAttempts(note,{});},'Reset note protection');
+   }catch(e){if(active()&&body.contains(input)){error.textContent=e.message||'Verification failed.';input.value='';}}finally{busy=false;input.disabled=false;}
+  }
+  input.oninput=()=>{input.value=input.value.replace(/\D/g,'').slice(0,6);if(input.value.length===6)void verify();};
+  const resend=button('Resend code',()=>{if(busy)return;body.replaceChildren(send,error);void requestCode();});
+  body.append(input,error,resend);input.focus();
+ }
+ body.append(send,error);
 }
 function unlockNote(note){
  const body=utility('Unlock note'),credential=currentCredential(note),type=credential?.type||'password';
@@ -805,7 +844,10 @@ function unlockNote(note){
   try{
    if(type==='pattern'&&value.length<4)throw Error('Connect at least 4 dots.');
    if(!await verifyCredential(note,value))throw Error('Incorrect '+type+'.');
-   if(valid())openVerifiedNote(note);
+   if(valid()){
+    if(note.passwordLock?.hash===sharedLockMarker){const credential=currentCredential(note),items=read(),target=items.find(n=>n.id===note.id);if(!credential?.hash||!target||target.passwordLock?.hash!==sharedLockMarker)throw Error('Note protection changed. Try again.');target.passwordLock={...credential};target.updatedAt=Date.now();if(!write(items))throw Error('Could not save note protection.');openVerifiedNote(target);}
+    else openVerifiedNote(note);
+   }
   }catch(err){
    if(valid()){error.textContent=err.message||'Could not unlock note.';field.node.classList.add('cfh-credential-wrong');await new Promise(resolve=>setTimeout(resolve,420));field.clear();field.node.classList.remove('cfh-credential-wrong');}
   }finally{busy=false;field.busy(false);if(valid()&&type!=='pattern')field.node.focus();}
@@ -816,26 +858,31 @@ function unlockNote(note){
  if(type==='password'){const submit=el('button','cfh-note-options-primary','Unlock');submit.type='submit';form.append(submit);}
  body.append(form);
  const recovery=type==='pin'?'Forgot PIN?':type==='pattern'?'Forgot pattern?':'Forgot password?';
- body.append(button(recovery,()=>recoverNote(note,body,async()=>{
-  if(note.passwordLock.hash!==sharedLockMarker){const items=read(),target=items.find(n=>n.id===note.id);if(!target)throw Error('Note unavailable.');target.passwordLock={hash:sharedLockMarker};if(!write(items))throw Error('Could not save recovered lock.');}
-  if(dialog.open)openVerifiedNote(note);
+ body.append(button(recovery,()=>recoverNote(note,body,async (credential,valid)=>{
+  if(!valid()||!dialog.open)throw Error('Recovery closed.');
+  const items=read(),target=items.find(n=>n.id===note.id);if(!target)throw Error('Note unavailable.');
+  target.passwordLock=credential;target.updatedAt=Date.now();if(!write(items))throw Error('Could not save recovered lock.');
+  openVerifiedNote(target);
  })));
  if(type!=='pattern')field.node.focus();
 }
 function showPasswordSettings(body){
  const note=draft,lock=note.passwordLock;
- const finish=()=>{if(draft!==note||!noteOptions.open)return;note.passwordLock={hash:sharedLockMarker};if(!saveDraft())throw Error('Could not save note lock.');showNoteSettings();};
- body.replaceChildren(el('p','cfh-note-options-hint','Protect this note with the shared PIN or pattern.'));
- if(lock){
-  const type=currentCredential(note)?.type||'password';
-  credentialForm(body,type,'Remove protection',async value=>{if(!await verifyCredential(note,value))return false;delete note.passwordLock;if(!saveDraft()){note.passwordLock=lock;throw Error('Could not save.');}showNoteSettings();return true;});
-  body.append(button('Change PIN or pattern',()=>{body.replaceChildren();credentialForm(body,type,'Verify current security',async value=>{if(!await verifyCredential(note,value))return false;if(lock.hash!==sharedLockMarker&&sharedSecurity()?.hash){const shared={id:note.id,passwordLock:{hash:sharedLockMarker}};body.replaceChildren();credentialForm(body,sharedSecurity().type,'Use existing PIN or pattern',async v=>{if(!await verifyCredential(shared,v))return false;finish();return true;});}else chooseCredential(body,finish);return true;});}));
-  body.append(button('Forgot PIN or Pattern?',()=>recoverNote(note,body,finish)));
- }else if(sharedSecurity()?.hash){
-  const shared={id:note.id,passwordLock:{hash:sharedLockMarker}};
-  credentialForm(body,sharedSecurity().type,'Protect note',async value=>{if(!await verifyCredential(shared,value))return false;finish();return true;});
-  body.append(button('Forgot PIN or Pattern?',()=>recoverNote(shared,body,finish)));
- }else chooseCredential(body,finish);
+ const valid=()=>draft===note&&noteOptions.open&&body.isConnected&&JSON.stringify(note.passwordLock)===JSON.stringify(lock);
+ const finish=(credential,fieldValid)=>{if(!valid()||!fieldValid())throw Error('Security settings changed or closed.');note.passwordLock=credential;if(!saveDraft()){if(lock)note.passwordLock=lock;else delete note.passwordLock;throw Error('Could not save note lock.');}showNoteSettings();};
+ if(!lock){chooseCredential(body,finish);return;}
+ const type=currentCredential(note)?.type||'password',name=credentialName(type);
+ securityTitle(body,'Note protection');
+ body.replaceChildren();
+ optionsRow(body,'Remove protection','lock',()=>{
+  securityTitle(body,'Remove protection');body.replaceChildren(el('p','cfh-note-options-hint','Enter your current '+name+'.'));
+  credentialForm(body,type,'Current '+name,async(value,fieldValid)=>{if(!await verifyCredential(note,value))return false;if(!valid()||!fieldValid())throw Error('Security settings closed.');delete note.passwordLock;if(!saveDraft()){note.passwordLock=lock;throw Error('Could not save.');}showNoteSettings();return true;});
+ });
+ optionsRow(body,'Change PIN or pattern','settings',()=>{
+  securityTitle(body,'Verify current '+name);body.replaceChildren();
+  credentialForm(body,type,'Current '+name,async(value,fieldValid)=>{if(!await verifyCredential(note,value))return false;if(!valid()||!fieldValid())throw Error('Security settings closed.');chooseCredential(body,finish,'Change protection');return true;});
+ });
+ optionsRow(body,'Forgot '+name+'?','help',()=>recoverNote(note,body,finish));
 }
 function reminderFields(body,{value,hasReminder=!!value,save}){
  const label=el('label','','Date and time'),field=createReminderDateField(document,value),input=field.input;label.append(field.element);
@@ -978,6 +1025,11 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 #cfhNotesMorePanel .cfh-note-options-primary{background:#00e5ad;color:#1b1844;font-weight:600}
 .cfh-note-options-hint{font:13px/1.5 Arial,sans-serif;color:#514a65}
 .cfh-note-options-error{font-size:13px;color:#a3273d}
+#cfhNotesMorePanel[data-security-page=true] .cfh-note-options-error:empty,#cfhNotesUtility .cfh-note-options-error:empty{display:none}
+#cfhNotesMorePanel[data-security-page=true] .cfh-security-form{gap:6px}
+#cfhNotesMorePanel[data-security-page=true] .cfh-pattern-grid{width:min(100%,220px);margin:0 auto}
+#cfhNotesMorePanel[data-security-page=true] .cfh-pattern-wrap p{margin:0 0 8px}
+#cfhNotesMorePanel[data-security-page=true] .cfh-note-options-hint{margin:0 0 6px}
 #cfhNotesMorePanel .cfh-note-label-list{display:grid;gap:0;max-height:45dvh;overflow:auto;margin-top:8px}
 #cfhNotesMorePanel[data-labels-page="true"]{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
 #cfhNotesMorePanel[data-labels-page="true"] .cfh-note-options-error{margin:0}
