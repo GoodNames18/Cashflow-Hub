@@ -9,10 +9,11 @@ export async function createNoteImage(note,background,loadMedia,palette={}){
  const width=480,pad=24,commands=[],bands=[],probe=document.createElement('canvas'),ctx=probe.getContext('2d');
  if(!ctx)throw Error('Image export is unavailable.');
  let y=pad,ticks=0;
- const listLayout=note.kind==='list'?checklistRowColors(note.items,palette,background):null;
+ const exportItems=(note.items||[]).map((item,index)=>({...item,id:item.id??'export-row-'+index}));
+ const listLayout=note.kind==='list'?checklistRowColors(exportItems,palette,background):null;
  const textParts=note.kind==='list'?null:noteContent(note);
  const textLayout=textParts?noteColorLayout(textParts,palette):null;
- const visible=(note.items||[]).filter(item=>!item.checked&&(item.divider||item.text?.trim()));
+ const visible=exportItems.filter(item=>!item.checked&&(item.divider||item.text?.trim()));
  const first=listLayout?(listLayout.rows.get(visible[0]?.id)?.split?.[0]||listLayout.rows.get(visible[0]?.id)?.color):textLayout?.[0]?.[0]?.color;
  let lastColor=first||background;
  function band(top,bottom,color,x=0,w=width){if(bottom>top)bands.push({top,bottom,color:color||background,x,w});}
@@ -49,7 +50,7 @@ const resources=[];let canvas;
   commands.push({type:'image',image,x:pad,y,w:width-pad*2,h});y+=h+16;await breathe();
  }
  if(note.kind==='list'){
-  const cleanItems=(note.items||[]).map(item=>({...item,text:listLayout.rows.get(item.id)?.text||''}));const totals=nameTotals(cleanItems),calculations=checklistMathResults(cleanItems);
+  const cleanItems=exportItems.map(item=>({...item,text:listLayout.rows.get(item.id)?.text||''}));const totals=nameTotals(cleanItems),calculations=checklistMathResults(cleanItems);
   band(0,y,lastColor);
   for(const item of cleanItems){await breathe();if(item.checked||(!item.divider&&!item.text?.trim()&&!listLayout.rows.get(item.id)?.split))continue;
    const info=listLayout.rows.get(item.id),start=y;
