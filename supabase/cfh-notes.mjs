@@ -600,12 +600,32 @@ moreFields.append(...oldMorePanel.childNodes);$('cfhNotesEditorBox').append(more
 let optionsBackAction=showNoteOptions;
 const noteOptions=el('dialog','cfh-note-options');noteOptions.id='cfhNotesMorePanel';noteOptions.hidden=true;noteOptions.setAttribute('aria-label','Note options');oldMorePanel.replaceWith(noteOptions);const noteOptionsHome=noteOptions.parentNode;
 const noteOptionsDismissal=createSheetDismissal(noteOptions);
+function fitNotePopup(dialog){
+ let height=0,frame=0,animation=null;
+ const measure=()=>{
+  frame=0;
+  if(!dialog.open||dialog.hidden){height=0;animation?.cancel();animation=null;return;}
+  animation?.cancel();animation=null;
+  const next=dialog.getBoundingClientRect().height;
+  if(height&&next&&Math.abs(next-height)>2&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&dialog.animate){
+   animation=dialog.animate([{height:height+'px'},{height:next+'px'}],{duration:180,easing:'ease-out'});
+   animation.onfinish=()=>{animation=null;};
+  }
+  height=next;
+ };
+ const schedule=()=>{if(!frame)frame=requestAnimationFrame(measure);};
+ const observer=new MutationObserver(schedule);
+ observer.observe(dialog,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['open','hidden']});
+ dialog.addEventListener('close',()=>{height=0;animation?.cancel();animation=null;});
+}
+for(const dialog of [noteOptions,$('cfhNotesUtility'),$('cfhNotesAttachmentPanel'),$('cfhNotesCreateMenu'),$('cfhNotesSortMenu')])fitNotePopup(dialog);
+
 outsideClose(noteOptions,()=>noteOptions.dataset.reminderPage==='true'?noteOptionsDismissal.dismiss():noteOptions.close());
 noteOptions.addEventListener('cancel',event=>{if(noteOptions.dataset.reminderPage==='true'){event.preventDefault();noteOptionsDismissal.dismiss();}});
 noteOptions.addEventListener('close',()=>{noteOptions.hidden=true;$('cfhNotesMoreButton').setAttribute('aria-expanded','false');});
 Object.assign(paths,{lock:'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15 15l6 6',copy:'M8 3h13v15H8ZM3 7v15h13',share:'M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM5 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM8 10l7-4M8 14l7 4'});
 function optionsPage(title,main=false,backAction=showNoteOptions,background=selectedColor){
- if(title!=='Settings')noteOptions.style.removeProperty('height');
+ noteOptions.style.removeProperty('height');
  noteOptionsDismissal.cancel();noteOptions.dataset.reminderPage=String(title==='Reminder');
  optionsBackAction=backAction;
  const parent=$('cfhNotesEditor').hidden?document.body:noteOptionsHome;if(noteOptions.parentNode!==parent)parent.append(noteOptions);
@@ -689,8 +709,7 @@ function insertInlineAt(range){
  rows[0].querySelector('input[type=text]').focus();scheduleSave();
 }
 function showNoteSettings(){
- const height=noteOptions.getBoundingClientRect().height;
- const body=optionsPage('Settings');noteOptions.style.height=height+'px';
+ const body=optionsPage('Settings');
  optionsRow(body,draft.passwordLock?'Remove note password':'Set note password','lock',()=>showPasswordSettings(body));
  const total=optionsRow(body,'Show totals on the right','check',()=>{
   notesSync.savePref('display',{...globalNotePrefs(),showRightTotal:draft.showRightTotal!==true});applyGlobalNotePrefs();
@@ -700,10 +719,15 @@ function showNoteSettings(){
  total.setAttribute('role','switch');total.setAttribute('aria-checked',String(draft.showRightTotal===true));
  const tags=optionsRow(body,'Show color tags','palette',()=>{notesSync.savePref('display',{...globalNotePrefs(),showColorTags:!draft.showColorTags});applyGlobalNotePrefs();tags.setAttribute('aria-checked',String(draft.showColorTags));tags.blur();saveDraft();updateColorPreview();});
  tags.setAttribute('role','switch');tags.setAttribute('aria-checked',String(!!draft.showColorTags));
- if(draft.kind!=='list'){
-  const range=noteOptionsRange();
-  const label=el('label','','Section background color'),picker=el('input');picker.type='color';picker.value='#d8f6e9';label.append(picker);
+ {
+  const range=draft.kind==='list'?null:noteOptionsRange(),selectedItem=draft.kind==='list'?activeFormatItem():null;
+  const label=el('label','','Section background color'),picker=el('input');picker.type='color';picker.value=selectedItem?.format?.background||'#d8f6e9';label.append(picker);
   const apply=button('Apply to selected text',()=>{
+   if(draft.kind==='list'){
+    if(!selectedItem||!draft.items?.includes(selectedItem)){toast('Tap a checklist row first.');return;}
+    selectedItem.format={...selectedItem.format,background:picker.value};
+    editorPanel();renderChecklist();saveDraft();return;
+   }
    if(!range||range.collapsed||[...formatBody.querySelectorAll('[data-audio-id],[data-note-inline-check]')].some(node=>range.intersectsNode(node))){
     toast('Select the text you want to color first.');return;
    }
@@ -875,13 +899,14 @@ const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 #cfhNotesPage .cfh-note-card.is-locked{position:relative}
 #cfhNotesPage .cfh-note-card-lock{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:64px;height:64px;fill:none;stroke:#1b1844;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #cfhNotesUtilityClose[hidden]{display:none!important}
+#cfhNotesUtility,#cfhNotesAttachmentPanel,#cfhNotesCreateMenu,#cfhNotesSortMenu{height:auto;min-height:0;max-height:85dvh;overflow-y:auto}
 .cfh-credential-wrong .cfh-pattern-dot.is-selected::after{background:#d32f2f;box-shadow:0 0 0 7px #d32f2f33}
 .cfh-credential-wrong .cfh-pattern-trace polyline{stroke:#d32f2f}
 input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!important}
 
 .cfh-pattern-grid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:0;aspect-ratio:1;max-width:240px;margin:12px auto;touch-action:none}.cfh-pattern-trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.cfh-pattern-grid .cfh-pattern-dot{position:relative;z-index:1}.cfh-pattern-grid .cfh-pattern-dot{display:grid;place-items:center;width:56px;height:56px;margin:auto;border:0;border-radius:50%;background:transparent}.cfh-pattern-dot::after{content:'';width:13px;height:13px;border-radius:50%;background:#1b1844}.cfh-pattern-dot.is-selected::after{background:#00c49a;box-shadow:0 0 0 7px #00c49a33}.cfh-pattern-wrap{text-align:center}.cfh-pattern-wrap p{font-size:13px}
 
-#cfhNotesMorePanel.cfh-note-options{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:85dvh;overflow:auto;border:0;border-radius:26px 26px 0 0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--cfh-note-background,#fff);color:#1b1844;box-shadow:0 -6px 28px #0002}
+#cfhNotesMorePanel.cfh-note-options{height:auto;min-height:0;box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:85dvh;overflow:auto;border:0;border-radius:26px 26px 0 0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--cfh-note-background,#fff);color:#1b1844;box-shadow:0 -6px 28px #0002}
 #cfhNotesMorePanel[hidden]{display:none!important}
 #cfhNotesEditorBox.cfh-note-live-colors .cfh-note-editor-content{padding:0;background:var(--cfh-note-last-color,var(--cfh-note-background))}
 #cfhNotesEditorBox.cfh-note-live-colors #cfhNotesTitle{box-sizing:border-box;padding:14px 22px 18px;background:var(--cfh-note-first-color)}

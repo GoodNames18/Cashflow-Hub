@@ -154,13 +154,14 @@ export function checklistRowColors(items,palette,fallback){
   let color=active;
   const transition=tags.findIndex((tag,i)=>tag[1]&&tags[i+1]&&!tags[i+1][1]&&/^\s*$/.test(raw.slice(tag.index+tag[0].length,tags[i+1].index)));
   const resolve=tag=>tag[2].startsWith('#')?tag[2].toLowerCase():palette[tag[2].toLowerCase()];
-  const split=transition>=0?[resolve(tags[transition]),resolve(tags[transition+1])]:null;
+  let split=transition>=0?[resolve(tags[transition]),resolve(tags[transition+1])]:null;
   for(const token of tags){
    const key=token[2].toLowerCase(),value=key.startsWith('#')?key:palette[key];
    hasColors=true;
    if(!token[1]){active=value;if(!item.divider||!tags[0][1])color=value;}
    else active=fallback;
   }
+  if(isColor(item.format?.background)){color=item.format.background;split=null;hasColors=true;}
   const text=raw.replace(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi,(tag,slash,key)=>key.startsWith('#')||Object.hasOwn(palette,key.toLowerCase())?'':tag);
   rows.set(item.id,{color,...(split?{split}:{}),text:tags.length?text.trim():text});last=split?.[1]||color;
  }
