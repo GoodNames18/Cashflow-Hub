@@ -146,7 +146,7 @@ export function checklistColorParts(items,palette){
 }
 
 // Resolve colors in stored order, including completed rows and blank entries.
-export function checklistRowColors(items,palette,fallback){
+export function checklistRowColors(items,palette,fallback,enabled=true){
  const rows=new Map();let active=fallback,hasColors=false,last=fallback;
  for(const item of items||[]){
   const raw=item.text||'';
@@ -163,9 +163,9 @@ export function checklistRowColors(items,palette,fallback){
   }
   if(isColor(item.format?.background)){color=item.format.background;split=null;hasColors=true;}
   const text=raw.replace(/\[(\/?)([a-z]+|#[0-9a-f]{6})\]/gi,(tag,slash,key)=>key.startsWith('#')||Object.hasOwn(palette,key.toLowerCase())?'':tag);
-  rows.set(item.id,{color,...(split?{split}:{}),text:tags.length?text.trim():text});last=split?.[1]||color;
+  rows.set(item.id,{color:enabled?color:fallback,...(enabled&&split?{split}:{}),text:tags.length?text.trim():text});last=enabled?(split?.[1]||color):fallback;
  }
- return {rows,hasColors,last,active};
+ return {rows,hasColors:enabled&&hasColors,last,active:enabled?active:fallback};
 }
 
 // Recognized tags only: leave unrelated bracketed content untouched.
@@ -174,6 +174,7 @@ export function stripNoteColorTags(text,palette){
 }
 export function noteCardBackground(note,palette){
  const fallback=palette[note.color]||palette.white||'#ffffff';
+ if(note.multiColorBackground===false)return fallback;
  const raw=note.kind==='list'?(note.items||[]).map(item=>item.text||'').join('\n'):[note.body||'',note.bodyAfter||''].join('\n');
  const found=[];
  for(const match of raw.matchAll(/\[([a-z]+|#[0-9a-f]{6})\]/gi)){
@@ -183,4 +184,23 @@ export function noteCardBackground(note,palette){
  if(!found.length)return fallback;
  if(found.length===1)return found[0];
  return 'linear-gradient(to bottom, '+found.join(', ')+')';
+}
+
+
+// Full-width text sections: a transition belongs to one row, split top/bottom.
+export function noteSectionRows(parts,palette,fallback,enabled){
+ const lines=[];let line=[];
+ const flush=()=>{lines.push(line);line=[];};
+ for(const part of parts||[]){
+  if(part.type!=='text'){if(line.length)flush();line.push(part);flush();continue;}
+  const chunks=part.text.split('\n');
+  chunks.forEach((text,i)=>{if(i)flush();if(text)line.push({...part,text});});
+ }
+ if(line.length)flush();
+ const source=lines.map((parts,id)=>({id,text:parts.map(p=>p.text||'').join(''),format:parts.find(p=>p.format?.background)?.format}));
+ const layout=checklistRowColors(source,palette,fallback,enabled);
+ return lines.map((parts,id)=>{
+  const {color,split}=layout.rows.get(id);
+  return [{color,...(split?{split}:{}),parts:parts.map(part=>part.text===undefined?part:{...part,text:stripNoteColorTags(part.text,palette)})}];
+ });
 }

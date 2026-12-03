@@ -1,5 +1,5 @@
 import {nameTotals} from './cfh-notes-tools.mjs';
-import {noteContent,checklistRowColors,noteColorLayout,stripNoteColorTags} from './cfh-notes-content.mjs';
+import {noteContent,checklistRowColors,noteSectionRows,stripNoteColorTags} from './cfh-notes-content.mjs';
 import {displayNoteMath,checklistMathResults,displayMathResults} from './cfh-notes-math.mjs';
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -10,9 +10,9 @@ export async function createNoteImage(note,background,loadMedia,palette={}){
  if(!ctx)throw Error('Image export is unavailable.');
  let y=pad,ticks=0;
  const exportItems=(note.items||[]).map((item,index)=>({...item,id:item.id??'export-row-'+index}));
- const listLayout=note.kind==='list'?checklistRowColors(exportItems,palette,background):null;
+ const listLayout=note.kind==='list'?checklistRowColors(exportItems,palette,background,note.multiColorBackground===true):null;
  const textParts=note.kind==='list'?null:noteContent(note);
- const textLayout=textParts?noteColorLayout(textParts,palette):null;
+ const textLayout=textParts?noteSectionRows(textParts,palette,background,note.multiColorBackground===true):null;
  const visible=exportItems.filter(item=>!item.checked&&(item.divider||item.text?.trim()));
  const first=listLayout?(listLayout.rows.get(visible[0]?.id)?.split?.[0]||listLayout.rows.get(visible[0]?.id)?.color):textLayout?.[0]?.[0]?.color;
  let lastColor=first||background;
@@ -84,8 +84,8 @@ const resources=[];let canvas;
    }ends.push(y+lineHeight);
    }
    y=Math.max(...ends);
-   for(const [index,cell] of group.entries())band(start,y,cell.color||background,index*cellWidth,cellWidth);
-   lastColor=group.at(-1)?.color||background;
+   for(const [index,cell] of group.entries()){if(cell.split){const mid=(start+y)/2;band(start,mid,cell.split[0],index*cellWidth,cellWidth);band(mid,y,cell.split[1],index*cellWidth,cellWidth);}else band(start,y,cell.color||background,index*cellWidth,cellWidth);}
+   lastColor=group.at(-1)?.split?.[1]||group.at(-1)?.color||background;
   }
  }
  band(y,y+pad,lastColor);
@@ -109,3 +109,4 @@ const resources=[];let canvas;
  });
  }finally{if(canvas){canvas.width=1;canvas.height=1;}probe.width=1;probe.height=1;for(const release of resources)release();}
 }
+

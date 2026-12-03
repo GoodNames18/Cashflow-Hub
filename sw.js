@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v212-pin-protection';
+const CACHE_NAME = 'cashflow-hub-v213-note-color-toggle';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

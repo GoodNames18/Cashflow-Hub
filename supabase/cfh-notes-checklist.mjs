@@ -61,7 +61,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   .cfh-check-row-menu::backdrop{background:#1b184455}
   .cfh-check-row-menu button{display:block;width:100%;margin:4px 0;text-align:left}
   #cfhNotesChecklist .cfh-check-timestamp-slot{
-   display:block;position:absolute;z-index:2;top:7px;right:0;max-width:100%;
+   display:block;position:absolute;z-index:2;top:0;bottom:0;right:0;max-width:100%;
    overflow:hidden;pointer-events:none;visibility:hidden;
    transition:visibility 0s linear 200ms;
   }
@@ -70,8 +70,8 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   }
   #cfhNotesChecklist .cfh-check-timestamp-slot:has(.cfh-check-timestamp:empty){display:none}
   #cfhNotesChecklist .cfh-check-timestamp{
-   display:block;padding-left:6px;text-align:right;white-space:nowrap;
-   background:var(--cfh-note-background,#fff);
+   display:block;box-sizing:border-box;height:100%;padding:7px 0 0 6px;text-align:right;white-space:nowrap;
+   background:var(--cfh-check-row-paint,var(--cfh-note-background,#fff));
    line-height:24px;font-size:11px;color:#514a65;
    transform:translateX(100%);transition:transform 200ms ease-out;
   }
@@ -84,7 +84,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  let fitFrame=null;
  function paintRows(){
   if(!note||note.kind!=='list')return;
-  const fallback=palette[note.color]||'#ffffff',layout=checklistRowColors(note.items,palette,fallback);
+  const fallback=palette[note.color]||'#ffffff',layout=checklistRowColors(note.items,palette,fallback,note.multiColorBackground===true);
   const pending=host.querySelector('.cfh-check-pending');
   let last=layout.last;
   for(const row of host.querySelectorAll('[data-check-id]')){
@@ -101,7 +101,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
     if(item){field.readOnly=textLocked(item);const fixed=positionLocked(item)||item.divider;const prior=!!row.dataset.fixed;if(fixed!==prior){if(fixed)row.dataset.fixed='true';else delete row.dataset.fixed;row.querySelector('.cfh-check-grip')?.replaceWith(makeGrip(item,row,fixed));}row.querySelector('.cfh-check-remove').disabled=textLocked(item);}
    }
    if(data&&field&&field!==document.activeElement){
-    const value=note.showColorTags?note.items.find(item=>item.id===row.dataset.checkId)?.text:data.text;
+    const value=data.text;
     if(value!==undefined&&layout.rows.has(row.dataset.checkId)&&field.value!==stripPinTag(value))field.value=stripPinTag(value);
    }
    if(row.closest('.cfh-check-pending'))last=split?.[1]||color;
