@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v207-color-export-menus';
+const CACHE_NAME = 'cashflow-hub-v208-global-note-security';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
