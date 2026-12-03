@@ -15,7 +15,7 @@ import {createChecklist} from './cfh-notes-checklist.mjs';
 import {startRecordingWave} from './cfh-notes-wave.mjs';
 import {noteContent,normalizeNoteContent,makeNoteText,applyNoteFormat,contentText,noteColorLayout,checklistColorParts,stripNoteColorTags,noteCardBackground} from './cfh-notes-content.mjs';
 import {createNoteFlow} from './cfh-notes-editor.mjs';
-import {noteMatches,compareNotes,changeNoteState,checklistFromText,removeLabel,customNoteIds,reorderVisibleNotes} from './cfh-notes-model.mjs';
+import {noteMatches,compareNotes,changeNoteState,checklistFromText,removeLabel,customNoteIds,reorderVisibleNotes,hasPinTag,stripPinTag,isPinnedRow,pinEditAllowed} from './cfh-notes-model.mjs';
 const KEY='cfh_notes_v1',$=id=>document.getElementById(id),uid=()=>crypto.randomUUID();
 let drag=null,ignoreNoteClickUntil=0;
 let editorSnapshot=null;
@@ -149,8 +149,8 @@ function render(){selectionMenu.close();cancelDrag();const host=$('cfhNotesList'
  const section=(label,items)=>{if(!items.length)return;host.append(el('div','cfh-notes-section-title',label));const grid=el('div','cfh-notes-grid'+(view==='list'?' is-list':''));for(const n of items){const card=el('article','cfh-note-card');card.tabIndex=0;card.role='button';card.setAttribute('aria-label',(n.passwordLock?'Unlock note ':'Open note ')+(n.title||'Untitled'));card.style.background=noteCardBackground(n,colors);card.dataset.noteId=n.id;card.dataset.pinned=String(!!n.pinned);bindNoteDrag(card);card.onclick=e=>{if(Date.now()<ignoreNoteClickUntil)return;if(selection.active){e.preventDefault();selection.toggle(n.id);return;}if(!e.target.closest('button,input,audio'))open(n.id);};card.onkeydown=e=>{if(e.target===card&&sort==='custom'&&e.altKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();keyboardMove(card,['ArrowUp','ArrowLeft'].includes(e.key)?-1:1);return;}if(e.target===card&&['Enter',' '].includes(e.key)){e.preventDefault();if(selection.active||e.shiftKey)selection.toggle(n.id);else open(n.id);}};const top=el('div','cfh-note-card-top');if(n.passwordLock||n.title)top.append(el('h3','',n.title||'Untitled'));if(n.pinned){const pinButton=button('',()=>{if(selection.active)return;const items=read(),i=items.findIndex(x=>x.id===n.id);if(i>=0){items[i]={...items[i],pinned:false};if(write(items))render();}},'cfh-note-pin');pinButton.append(svg('pinFilled'));pinButton.setAttribute('aria-label','Unpin note');top.append(pinButton);}card.append(top);
  if(n.passwordLock){card.classList.add('is-locked');const lock=svg('lock');lock.classList.add('cfh-note-card-lock');card.append(lock);grid.append(card);continue;}
  if(n.attachments?.length){const media=n.attachments[0];if(media.type==='image'){const img=el('img','cfh-note-media-preview');img.alt='Note image';loadMedia(media.id).then(blob=>{if(blob&&img.isConnected){const u=URL.createObjectURL(blob);img.src=u;img.onload=()=>URL.revokeObjectURL(u);}}).catch(()=>{});card.append(img);}else card.append(el('p','cfh-note-media-label','Audio attachment'));}
- if(n.kind==='list'){const previewItems=(n.items||[]).map(item=>({...item,text:stripNoteColorTags(item.text,colors).trim()}));const calculations=checklistMathResults(previewItems);for(const item of previewItems.filter(item=>!item.checked).slice(0,7)){const line=el('div','cfh-note-check-row'+(item.checked?' is-checked':'')),check=el('input');check.type='checkbox';check.checked=!!item.checked;check.setAttribute('aria-label',item.text);check.disabled=!!n.deletedAt;check.onchange=()=>{const items=read(),note=items.find(x=>x.id===n.id);if(note){note.items=note.items.map(i=>i.id===item.id?{...i,checked:check.checked}:i);note.updatedAt=Date.now();if(write(items))render();}};if(selection.active)check.disabled=true;line.append(check,el('span','',displayMathResults(item.text,calculations.get(item.id))));card.append(line);}}else if(n.body)card.append(el('p','',displayNoteMath(stripNoteColorTags(n.body,colors))));
- if(n.bodyAfter)card.append(el('p','',displayNoteMath(stripNoteColorTags(n.bodyAfter,colors))));
+ if(n.kind==='list'){const previewItems=(n.items||[]).map(item=>({...item,text:stripPinTag(stripNoteColorTags(item.text,colors)).trim()}));const calculations=checklistMathResults(previewItems);for(const item of previewItems.filter(item=>!item.checked).slice(0,7)){const line=el('div','cfh-note-check-row'+(item.checked?' is-checked':'')),check=el('input');check.type='checkbox';check.checked=!!item.checked;check.setAttribute('aria-label',item.text);check.disabled=!!n.deletedAt;check.onchange=()=>{const items=read(),note=items.find(x=>x.id===n.id);if(note){note.items=note.items.map(i=>i.id===item.id?{...i,checked:check.checked}:i);note.updatedAt=Date.now();if(write(items))render();}};if(selection.active)check.disabled=true;line.append(check,el('span','',displayMathResults(item.text,calculations.get(item.id))));card.append(line);}}else if(n.body)card.append(el('p','',displayNoteMath(stripPinTag(stripNoteColorTags(n.body,colors)))));
+ if(n.bodyAfter)card.append(el('p','',displayNoteMath(stripPinTag(stripNoteColorTags(n.bodyAfter,colors)))));
  const label=labels().find(l=>l.id===n.labelId);if(label)card.append(el('span','cfh-note-tag',label.name));if(n.reminder)card.append(el('span','cfh-note-reminder'+(new Date(n.reminder).getTime()<=Date.now()?' is-due':''),'◷ '+reminderText(n.reminder)));card.append(el('small','',new Date(n.updatedAt||n.createdAt||Date.now()).toLocaleDateString()));grid.append(card);}host.append(grid);};
  if(filter==='all'){section('Pinned',matches.filter(n=>n.pinned));section('Notes',matches.filter(n=>!n.pinned));}else section(filter==='archive'?'Archive':filter==='deleted'?'Deleted':filter==='reminders'?'Reminders':labels().find(l=>'label:'+l.id===filter)?.name||'Notes',matches);selection.refresh(matches);
 }
@@ -167,13 +167,15 @@ const colorBox=$('cfhNotesEditorBox');
 const colorScroll=colorBox.querySelector('.cfh-note-editor-content');
 function syncColorChrome(){
  const live=colorBox.classList.contains('cfh-note-live-colors');
- if(colorPreview.hidden&&!live)return;
+ if(colorPreview.hidden&&!live){colorBox.style.removeProperty('--cfh-note-pin-color');return;}
  const rows=live?[...colorChecklist.querySelectorAll('[data-color-background]')].filter(row=>!row.closest('[hidden]')):[...colorPreview.querySelectorAll('.cfh-note-color-row')];
  const fallback=colors[selectedColor]||colors.white;
  const bounds=colorScroll.getBoundingClientRect();
  const at=y=>rows.find(row=>{const rect=row.getBoundingClientRect();return rect.bottom>y&&rect.top<=y;})||(y<rows[0]?.getBoundingClientRect().top?rows[0]:rows.at(-1));
  const colorAt=y=>{const row=at(y);if(!row)return fallback;const rect=row.getBoundingClientRect();return (row.dataset.colorBottom&&y>=rect.top+rect.height/2?row.dataset.colorBottom:row.dataset.colorBackground)||fallback;};
- colorBox.style.setProperty('--cfh-note-top-color',colorAt(bounds.top+1));
+ const topColor=colorAt(bounds.top+1);
+ colorBox.style.setProperty('--cfh-note-pin-color',topColor.match(/^#[0-9a-f]{6}$/i)?topColor:(topColor.match(/#[0-9a-f]{6}/i)?.[0]||fallback));
+ colorBox.style.setProperty('--cfh-note-top-color',topColor);
  colorBox.style.setProperty('--cfh-note-bottom-color',colorAt(bounds.bottom-1));
 }
 colorScroll.addEventListener('scroll',syncColorChrome,{passive:true});
@@ -181,6 +183,7 @@ window.addEventListener('resize',syncColorChrome);
 function paintLiveChecklist(active,first,last){
  if(!draft||draft.kind!=='list')return;
  colorBox.classList.toggle('cfh-note-live-colors',active);
+ if(!active)colorBox.style.removeProperty('--cfh-note-pin-color');
  if(active){
   colorBox.style.setProperty('--cfh-note-first-color',first);
   colorBox.style.setProperty('--cfh-note-last-color',last);
@@ -195,14 +198,14 @@ function revealColorSource(focus=false){
  if(draft?.kind==='list'){checklist.repaint();return;}
  colorPreview.hidden=true;
  colorBox.classList.remove('cfh-note-color-preview-active');
- for(const variable of ['--cfh-note-top-color','--cfh-note-bottom-color','--cfh-note-first-color','--cfh-note-last-color'])colorBox.style.removeProperty(variable);
+ for(const variable of ['--cfh-note-pin-color','--cfh-note-top-color','--cfh-note-bottom-color','--cfh-note-first-color','--cfh-note-last-color'])colorBox.style.removeProperty(variable);
  if(focus){if(draft?.kind==='list')colorChecklist.querySelector('textarea')?.focus();else noteFlow.focusEnd();}
 }
 function updateColorPreview(){
  if(draft?.kind==='list'){colorPreview.hidden=true;colorBox.classList.remove('cfh-note-color-preview-active');checklist.repaint();return;}
  colorBox.classList.remove('cfh-note-live-colors');
  if(!draft||$('cfhNotesEditor').hidden||draft.showColorTags||colorEditor.contains(document.activeElement)||colorChecklist.contains(document.activeElement)){revealColorSource();return;}
- const parts=colorSourceParts(),layout=noteColorLayout(parts,colors,{sideBySide:draft.kind!=='list'});
+ const parts=colorSourceParts(),layout=noteColorLayout(parts,colors,{sideBySide:draft.kind!=='list'})||(parts.some(p=>hasPinTag(p.text))?[[{color:colors[selectedColor],parts}]]:null);
  if(!layout){revealColorSource();return;}
  colorPreview.replaceChildren();
  const checks=[...colorEditor.querySelectorAll('[data-note-inline-check]')];
@@ -224,7 +227,8 @@ function updateColorPreview(){
   for(const cell of cells){
    const section=el('div','cfh-note-color-section');
    section.style.backgroundColor=cell.color||fallback;section.classList.add('is-colored');
-   for(const part of cell.parts){
+   for(const original of cell.parts){
+    const part=original.text!==undefined?{...original,text:stripPinTag(original.text)}:original;
     if(part.type==='text'){
      if(draft.kind==='list'&&!part.text.trim())continue;
      let start=0;
@@ -277,8 +281,10 @@ for(const host of [colorEditor,colorChecklist])host.addEventListener('focusout',
 function captureNoteFlow(){
  const host=$('cfhNotesAudioAttachments');
  if(!draft||draft.kind==='list'||host.dataset.noteId!==draft.id)return;
- draft.content=noteFlow.read(draft.attachments||[]);
- draft.body=contentText(draft.content);draft.bodyAfter='';
+ const next=noteFlow.read(draft.attachments||[]),body=contentText(next);
+ if(!pinEditAllowed({...draft,body:contentText(noteContent(draft))},{...draft,body})){toast('Pinned line is protected.');renderAttachments();return;}
+ draft.content=next;
+ draft.body=body;draft.bodyAfter='';
  $('cfhNotesBody').value=draft.body;$('cfhNotesBodyAfter').value='';
 }
 function fitNoteBody(){
@@ -306,7 +312,7 @@ function scheduleSave(){
  maxSaveTimer??=setTimeout(flush,1000);
 }
 function open(id,kind='text',verifiedLock=null){selection.clear();noteFind.close();if(draft&&!saveDraft())return;const n=id?read().find(x=>x.id===id):null;if(n?.passwordLock&&verifiedLock!==unlockPermit){unlockNote(n);return;}savedFormatRange=null;createdInEditor=!n;activeId=n?.id||null;draft=n?structuredClone(n):{id:uid(),kind,items:[],attachments:[],pinned:false,color:'white',createdAt:Date.now()};applyGlobalNotePrefs();selectedColor=draft.color||'white';$('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';const select=$('cfhNotesLabel');select.replaceChildren(new Option('No label',''),...labels().map(l=>new Option(l.name,l.id)));select.value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';$('cfhNotesEditor').hidden=false;requestAnimationFrame(fitNoteBody);document.body.classList.add('cfh-notes-editor-open');editorPanel();syncEditorViewport();lock();paint();renderChecklist();renderAttachments();$('cfhNotesDelete').hidden=!n;$('cfhNotesDelete').textContent=draft.deletedAt?'Delete permanently':'Delete';$('cfhNotesRestore').hidden=!draft.deletedAt;$('cfhNotesArchive').hidden=!!draft.deletedAt;$('cfhNotesArchive').replaceChildren(svg(draft.archived?'unarchive':'archive'));$('cfhNotesArchive').setAttribute('aria-label',draft.archived?'Unarchive note':'Archive note');$('cfhNotesEditorStatus').textContent=notesSync.getStatus();paintPin();if(n){captureNoteFlow();Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:select.value,reminder:$('cfhNotesReminder').value,color:selectedColor});}editorSnapshot=n?JSON.stringify(draft):null;noteHistory.select(draft.id,undoValue());updateUndoButtons();if(!id)setTimeout(()=>$('cfhNotesTitle').focus(),50);}
-function paint(){$('cfhNotesEditorBox').style.background=colors[selectedColor]||'white';$('cfhNotesEditorBox').style.setProperty('--cfh-note-background',colors[selectedColor]||'#ffffff');document.querySelectorAll('.cfh-note-color').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.noteColor===selectedColor)));}
+function paint(){colorBox.style.removeProperty('--cfh-note-pin-color');$('cfhNotesEditorBox').style.background=colors[selectedColor]||'white';$('cfhNotesEditorBox').style.setProperty('--cfh-note-background',colors[selectedColor]||'#ffffff');document.querySelectorAll('.cfh-note-color').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.noteColor===selectedColor)));}
 function renderChecklist(){
  colorBox.classList.remove('cfh-note-live-colors','cfh-note-color-preview-active');colorPreview.hidden=true;
  const isList=draft?.kind==='list';$('cfhNotesBody').hidden=true;$('cfhNotesBodyAfter').hidden=true;
@@ -397,7 +403,7 @@ function point(e){const r=canvas.getBoundingClientRect();return[(e.clientX-r.lef
 canvas.onpointerdown=e=>{e.preventDefault();drawing=true;canvas.setPointerCapture(e.pointerId);const [x,y]=point(e);ctx.beginPath();ctx.moveTo(x,y);ctx.lineWidth=Number($('cfhNotesDrawSize').value);ctx.strokeStyle=$('cfhNotesDrawInk').value;ctx.lineCap='round';ctx.lineJoin='round';ctx.lineTo(x+.1,y+.1);ctx.stroke();};canvas.onpointermove=e=>{if(!drawing)return;e.preventDefault();ctx.lineTo(...point(e));ctx.stroke();};canvas.onpointerup=canvas.onpointercancel=()=>drawing=false;
 $('cfhNotesDrawClear').onclick=()=>{ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);};$('cfhNotesDrawCancel').onclick=()=>$('cfhNotesDrawing').close();$('cfhNotesDrawing').addEventListener('close',unlock);$('cfhNotesDrawSave').onclick=async()=>{const b=$('cfhNotesDrawSave');b.disabled=true;try{const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();$('cfhNotesDrawing').close();await attach(blob,'image','Drawing');}catch{toast('Drawing could not be saved.');}finally{b.disabled=false;}};
 $('cfhNotesDrawer').addEventListener('close',()=>{$('cfhNotesMenuButton').setAttribute('aria-expanded','false');});
-$('cfhNotesUtilityClose').onclick=()=>$('cfhNotesUtility').close();$('cfhNotesAddItem').onclick=addItem;$('cfhNotesChecklistMode').onclick=()=>{if(!draft||draft.kind==='list')return;captureNoteFlow();if(!canRestoreChecklist(draft)){
+$('cfhNotesUtilityClose').onclick=()=>$('cfhNotesUtility').close();$('cfhNotesAddItem').onclick=addItem;$('cfhNotesChecklistMode').onclick=()=>{if(!draft||draft.kind==='list')return;captureNoteFlow();if((draft.lockPinnedText||draft.lockPinnedPositions)&&hasPinTag(draft.body)){toast('Turn off pin protection before converting.');return;}if(!canRestoreChecklist(draft)){
  const parts=draft.content||[],items=[];
  let text='';
  const addText=()=>{items.push(...checklistFromText(text,uid));text='';};
@@ -491,7 +497,7 @@ function formatSelection(key,command,value){
  if(!draft)return;
  if(draft.kind==='list'){
   const item=activeFormatItem();
-  if(!item)return;
+  if(!item||draft.lockPinnedText&&isPinnedRow(item))return;
   item.format??={};
   if(command==='fontSize')item.format.size=key;
   else item.format[key]=!item.format[key];
@@ -560,13 +566,13 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&draft){cle
 
 // Each note keeps its own undo and redo stacks while the app stays open.
 const noteHistory=createNoteHistory();let restoringUndo=false;
-function undoValue(){const value=structuredClone(draft);delete value.updatedAt;delete value.createdAt;delete value.passwordLock;delete value.showRightTotal;delete value.showColorTags;return JSON.stringify(value);}
+function undoValue(){const value=structuredClone(draft);delete value.updatedAt;delete value.createdAt;delete value.passwordLock;delete value.showRightTotal;delete value.showColorTags;delete value.lockPinnedPositions;delete value.lockPinnedText;return JSON.stringify(value);}
 function updateUndoButtons(){undoButton.disabled=!noteHistory.canUndo();redoButton.disabled=!noteHistory.canRedo();}
 function recordUndo(){if(!draft||restoringUndo)return;noteHistory.record(undoValue());updateUndoButtons();}
 function restoreUndo(direction){
  if(!draft||!saveDraft())return;
  const value=noteHistory.move(direction);if(value===null)return;restoringUndo=true;
- try{const security=draft.passwordLock;draft={...JSON.parse(value),createdAt:draft.createdAt};if(security)draft.passwordLock=security;else delete draft.passwordLock;applyGlobalNotePrefs();selectedColor=draft.color||'white';
+ try{const security=draft.passwordLock,next={...JSON.parse(value),createdAt:draft.createdAt,lockPinnedPositions:draft.lockPinnedPositions,lockPinnedText:draft.lockPinnedText};if(!pinEditAllowed(draft,next)){noteHistory.move(direction==='undo'?'redo':'undo');toast('Pinned line is protected.');return;}draft=next;if(security)draft.passwordLock=security;else delete draft.passwordLock;applyGlobalNotePrefs();selectedColor=draft.color||'white';
  $('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';
  $('cfhNotesLabel').value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';
  paint();paintPin();renderChecklist();renderAttachments();saveDraft();
@@ -663,7 +669,7 @@ function makeInlineCheck(part={}){
  const check=el('input'),text=el('input');
  check.type='checkbox';check.checked=!!part.checked;check.setAttribute('aria-label','Mark item complete');
  text.type='text';text.value=part.text||'';text.setAttribute('aria-label','Checklist item');
- text.readOnly=check.disabled=!!draft?.deletedAt;
+ check.disabled=!!draft?.deletedAt;text.readOnly=check.disabled||!!(draft?.lockPinnedText&&hasPinTag(part.text));
  check.onchange=()=>scheduleSave();
  text.oninput=()=>scheduleSave();
  text.onkeydown=event=>{
@@ -719,6 +725,7 @@ function showNoteSettings(){
  total.setAttribute('role','switch');total.setAttribute('aria-checked',String(draft.showRightTotal===true));
  const tags=optionsRow(body,'Show color tags','palette',()=>{notesSync.savePref('display',{...globalNotePrefs(),showColorTags:!draft.showColorTags});applyGlobalNotePrefs();tags.setAttribute('aria-checked',String(draft.showColorTags));tags.blur();saveDraft();updateColorPreview();});
  tags.setAttribute('role','switch');tags.setAttribute('aria-checked',String(!!draft.showColorTags));
+ for(const [key,label,icon] of [['lockPinnedPositions','Lock pinned positions','pin'],['lockPinnedText','Lock pinned text','lock']]){const toggle=optionsRow(body,label,icon,()=>{if(!saveDraft())return;draft[key]=draft[key]!==true;if(key==='lockPinnedPositions'&&draft[key])for(const item of draft.items||[])if(isPinnedRow(item))item.pinInCompleted=!!item.checked;toggle.setAttribute('aria-checked',String(draft[key]));toggle.blur();renderChecklist();renderAttachments();saveDraft();});toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(draft[key]===true));}
 
 }
 async function notePasswordHash(password,salt){
@@ -878,6 +885,8 @@ async function copyNoteText(text){if(navigator.clipboard?.writeText)return navig
 const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 #cfhNotesPage .cfh-note-card.is-locked{position:relative}
 #cfhNotesPage .cfh-note-card-lock{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:64px;height:64px;fill:none;stroke:#1b1844;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#cfhNotesEditorBox #cfhNotesPinButton[aria-pressed=true]{background:color-mix(in srgb,var(--cfh-note-pin-color,var(--cfh-note-background,#fff)) 88%,#1b1844)!important;color:#1b1844}
+#cfhNotesEditorBox #cfhNotesPinButton[aria-pressed=false]{background:transparent!important;color:#1b1844}
 #cfhNotesUtilityClose[hidden]{display:none!important}
 #cfhNotesUtility,#cfhNotesAttachmentPanel,#cfhNotesCreateMenu,#cfhNotesSortMenu{height:fit-content;min-height:0;max-height:85dvh;overflow-y:auto}
 #cfhNotesUtility.cfh-note-unlock{position:fixed;inset:0;margin:auto;height:fit-content;min-height:0;max-height:85dvh;padding:20px;box-sizing:border-box}
@@ -1097,3 +1106,4 @@ const selectionStyle=el('style');selectionStyle.textContent=`
 #cfhNotesUtility .cfh-note-delete-actions button{flex:1;border:1px solid #1b184466;border-radius:12px;min-height:46px;background:transparent}
 #cfhNotesUtility .cfh-note-delete-actions .cfh-note-delete-confirm{background:#a3273d;color:white;border-color:#a3273d}
 `;document.head.append(selectionStyle);
+

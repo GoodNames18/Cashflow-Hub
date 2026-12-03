@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v211-compact-note-dialogs';
+const CACHE_NAME = 'cashflow-hub-v212-pin-protection';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
@@ -59,3 +59,4 @@ self.addEventListener("notificationclick",function(event){
  return self.clients.openWindow(target.href);
  }));
 });
+

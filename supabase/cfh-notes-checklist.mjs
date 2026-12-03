@@ -2,7 +2,7 @@ import {formatTextField} from './cfh-number-format.mjs';
 import {checklistMathResults} from './cfh-notes-math.mjs';
 import {nameTotals} from './cfh-notes-tools.mjs';
 import {applyNoteFormat,checklistRowColors} from './cfh-notes-content.mjs';
-import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder} from './cfh-notes-model.mjs';
+import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder,isPinnedRow,stripPinTag} from './cfh-notes-model.mjs';
 
 const timestampFormat=new Intl.DateTimeFormat('en-PH',{
  month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
@@ -96,9 +96,13 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    row.dataset.colorBackground=split?.[0]||color;
    if(split)row.dataset.colorBottom=split[1];else delete row.dataset.colorBottom;
    const field=row.querySelector('textarea');
+   if(data&&field){
+    const item=note.items.find(item=>item.id===row.dataset.checkId);
+    if(item){field.readOnly=textLocked(item);const fixed=positionLocked(item)||item.divider;const prior=!!row.dataset.fixed;if(fixed!==prior){if(fixed)row.dataset.fixed='true';else delete row.dataset.fixed;row.querySelector('.cfh-check-grip')?.replaceWith(makeGrip(item,row,fixed));}row.querySelector('.cfh-check-remove').disabled=textLocked(item);}
+   }
    if(data&&field&&field!==document.activeElement){
     const value=note.showColorTags?note.items.find(item=>item.id===row.dataset.checkId)?.text:data.text;
-    if(value!==undefined&&layout.rows.has(row.dataset.checkId)&&field.value!==value)field.value=value;
+    if(value!==undefined&&layout.rows.has(row.dataset.checkId)&&field.value!==stripPinTag(value))field.value=stripPinTag(value);
    }
    if(row.closest('.cfh-check-pending'))last=split?.[1]||color;
   }
@@ -119,7 +123,9 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   });
  }
  let manualBlankId=null;
- const inCompleted=item=>item.checked&&!item.divider&&(!item.pinned||item.pinInCompleted);
+ const positionLocked=item=>note?.lockPinnedPositions===true&&isPinnedRow(item);
+ const textLocked=item=>note?.lockPinnedText===true&&isPinnedRow(item);
+ const inCompleted=item=>item.checked&&!item.divider&&(!positionLocked(item)||item.pinInCompleted);
  const hasDivider=()=>note?.items?.some(item=>item.divider);
  function cancelHold(){
   if(!hold)return;
@@ -134,11 +140,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    button.onclick=()=>{menu.close();if(apply){apply();changed();render(note);}};
    menu.append(button);
   }
-  action(item.pinned?'Unpin row':'Pin row',()=>{
-   if(item.pinned){delete item.pinned;delete item.pinInCompleted;}
-   else{const completed=inCompleted(item);item.pinned=true;if(completed)item.pinInCompleted=true;}
-  });
-  action(item.divider?'Remove divider':'Make divider',()=>{
+  if(!textLocked(item)&&!positionLocked(item))action(item.divider?'Remove divider':'Make divider',()=>{
    if(item.divider)delete item.divider;
    else item.divider=true;
   });
@@ -314,18 +316,18 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   const grip=document.createElement(item.checked||fixed?'span':'button');grip.className='cfh-check-grip';
   if(!item.checked&&!fixed){grip.type='button';grip.setAttribute('aria-label','Move list item');grip.setAttribute('aria-keyshortcuts','Alt+ArrowUp Alt+ArrowDown');grip.innerHTML='<svg viewBox="0 0 12 18" aria-hidden="true"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="3" cy="15" r="1.5"/><circle cx="9" cy="15" r="1.5"/></svg>';bindGrip(grip,row);}else{
    grip.setAttribute('aria-hidden','true');
-   if(item.pinned||item.divider){grip.classList.add('cfh-check-fixed');grip.textContent=item.pinned?'📌':'—';}
+   if(positionLocked(item)||item.divider){grip.classList.add('cfh-check-fixed');grip.textContent=positionLocked(item)?'📌':'—';}
   }
   return grip;
  }
- function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:checklistRowColors([item],palette,'').rows.get(item.id).text}));const calculations=note?.showRightTotal===true?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=note?.showRightTotal===true?nameTotals(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
+ function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:stripPinTag(checklistRowColors([item],palette,'').rows.get(item.id).text)}));const calculations=note?.showRightTotal===true?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=note?.showRightTotal===true?nameTotals(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
  function makeRow(item,blankFor=null){
   const row=document.createElement('div');row.className='cfh-note-check-row'+(item.checked?' is-checked':'');row.dataset.checkId=item.id;if(blankFor)row.dataset.blankFor=blankFor.id;
-  const fixed=!!(item.pinned||item.divider||blankFor);
+  const fixed=!!(positionLocked(item)||item.divider||blankFor);
   if(fixed)row.dataset.fixed='true';
   let grip=makeGrip(item,row,fixed);
   const check=document.createElement('input');check.type='checkbox';check.checked=!!item.checked;check.disabled=!!(blankFor||item.divider);check.setAttribute('aria-label',(item.checked?'Uncheck ':'Complete ')+(item.text||'item'));
-  const text=document.createElement('textarea');text.rows=1;text.placeholder='';text.setAttribute('aria-label','List item');text.value=item.text||'';applyNoteFormat(text,item.format);
+  const text=document.createElement('textarea');text.rows=1;text.placeholder='';text.setAttribute('aria-label','List item');text.value=item.text||'';text.readOnly=textLocked(item);applyNoteFormat(text,item.format);
   text.autocapitalize='words';text.autocomplete='off';
   let completion=null;
   const amountOnly=()=>/^[+-]?[\d,.]*$/.test(text.value);
@@ -355,8 +357,9 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    }
   });
   if(item.checked&&item.format?.u)text.style.textDecorationLine='underline line-through';
-  check.onchange=()=>{item.checked=check.checked;changed();render(note);rowFor(item)?.querySelector('input')?.focus({preventScroll:true});};
+  check.onchange=()=>{if(positionLocked(item)){item.pinInCompleted=!!item.pinInCompleted;}item.checked=check.checked;changed();render(note);rowFor(item)?.querySelector('input')?.focus({preventScroll:true});};
   text.oninput=(event={})=>{
+   if(textLocked(item)){text.value=item.text;return;}
    if(!event.isComposing)formatTextField(text,true);
    completion=null;
    if(!event.isComposing&&!event.inputType?.startsWith('delete')&&text.selectionStart===text.value.length&&text.selectionEnd===text.value.length){
@@ -386,6 +389,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   let explicitNewline=false;
   text.addEventListener('compositionend',()=>text.oninput({inputType:'insertText'}));
   const split=()=>{
+   if(textLocked(item)||positionLocked(item))return;
    if(acceptCompletion()){changed();return;}
    if(amountOnly()&&/\d/.test(text.value)){
     text.value+=' ';text.oninput({inputType:'insertText'});
@@ -405,7 +409,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    else if(e.key==='Backspace'&&!text.value){e.preventDefault();if(!blankFor)remove(item);}
   };
   const removeButton=document.createElement('button');removeButton.type='button';removeButton.className='cfh-check-remove';removeButton.textContent='×';removeButton.setAttribute('aria-label','Delete list item');removeButton.onpointerdown=e=>e.preventDefault();removeButton.onclick=()=>{if(!blankFor)remove(item);};
-  text.onfocus=()=>{if(text.value!==item.text){text.value=item.text||'';text.setSelectionRange(text.value.length,text.value.length);}if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
+  text.onfocus=()=>{if(!textLocked(item)&&text.value!==item.text){text.value=item.text||'';text.setSelectionRange(text.value.length,text.value.length);}if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
    row.classList.remove('is-editing');paintRows();fit(text);
    if(hasDivider()&&!item.pinned&&!item.divider&&!item.text.trim()&&row.isConnected&&!blankFor){
     row.remove();
@@ -436,6 +440,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   toggle.onclick=()=>{note.checkedExpanded=!expanded;changed();render(note);host.querySelector('.cfh-check-completed-toggle')?.focus({preventScroll:true});};host.append(toggle,completed);paintRows();
  }
  function remove(item){
+  if(textLocked(item))return;
   const peers=note.items.filter(i=>!!inCompleted(i)===!!inCompleted(item)),index=peers.indexOf(item),next=peers[index+1]||peers[index-1];
   const row=rowFor(item),refresh=item.divider||inCompleted(item);
   note.items=note.items.filter(i=>i!==item);
@@ -462,3 +467,4 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  window.addEventListener('resize',()=>{if(!host.closest('#cfhNotesEditor')?.hidden)queueFit();});
  return {render,add,repaint:queueFit,cancelMove:()=>{cancelHold();if(rowMenu?.open){rowMenu.close();return true;}if(endSwipe())return true;if(!moving)return false;finishMove(false);return true;}};
 }
+

@@ -49,3 +49,37 @@ export function ensureChecklistOrder(items=[]){
  missing.sort((a,b)=>(Number(a.createdAt)||0)-(Number(b.createdAt)||0));
  for(const item of missing)item.addedOrder=next++;
 }
+
+
+export const hasPinTag=text=>/\[pin\]/i.test(String(text||''));
+export const stripPinTag=text=>String(text||'').replace(/\[pin\]/gi,'');
+export const isPinnedRow=item=>!!item?.pinned||hasPinTag(item?.text);
+export function pinEditAllowed(before,after){
+ if(!before.lockPinnedText&&!before.lockPinnedPositions)return true;
+ if(before.kind!==after.kind)return !(before.kind==='list'?(before.items||[]).some(isPinnedRow):hasPinTag(before.body));
+ if(before.kind==='list'){
+  const previous=before.items||[],next=after.items||[];
+  for(const item of previous.filter(isPinnedRow)){
+   const target=next.find(x=>x.id===item.id);
+   if(before.lockPinnedText&&(!target||target.text!==item.text||JSON.stringify(target.format||{})!==JSON.stringify(item.format||{})))return false;
+   if(before.lockPinnedPositions&&target){
+    const a=previous.indexOf(item),b=next.indexOf(target);
+    for(const other of previous){const j=next.findIndex(x=>x.id===other.id);if(j>=0&&other!==item&&(previous.indexOf(other)<a)!==(j<b))return false;}
+   }
+  }
+  return true;
+ }
+ const a=String(before.body||'').split('\n'),b=String(after.body||'').split('\n');
+ const pins=a.map((line,i)=>({line,i})).filter(x=>hasPinTag(x.line));
+ if(before.lockPinnedText){
+  const counts=new Map();for(const line of b)counts.set(line,(counts.get(line)||0)+1);
+  for(const {line} of pins){if(!counts.get(line))return false;counts.set(line,counts.get(line)-1);}
+ }
+ if(before.lockPinnedPositions){
+  for(const {line,i} of pins){
+   if(b.includes(line)&&b[i]!==line)return false;
+   if(!b.includes(line)&&b.some((value,j)=>j!==i&&hasPinTag(value)&&!a.includes(value)))return false;
+  }
+ }
+ return true;
+}
