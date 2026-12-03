@@ -130,7 +130,7 @@ window.addEventListener('blur',()=>finishDrag(false));document.addEventListener(
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(drag){e.preventDefault();finishDrag(false);}else if(selection.active&&!document.querySelector('dialog[open]')){e.preventDefault();selection.clear();}}});
 
 installLabelManagerStyles(document);
-function utility(title){$('cfhNotesUtilityClose').hidden=false;delete $('cfhNotesUtility').dataset.copyToken;$('cfhNotesUtility').classList.remove('cfh-note-color-picker','cfh-notes-label-manager');$('cfhNotesUtilityBody').removeAttribute('role');$('cfhNotesUtilityBody').removeAttribute('aria-label');$('cfhNotesDrawer').close();$('cfhNotesUtilityTitle').textContent=title;$('cfhNotesUtilityBody').replaceChildren();showDialog('cfhNotesUtility');return $('cfhNotesUtilityBody');}
+function utility(title){$('cfhNotesUtilityClose').hidden=false;delete $('cfhNotesUtility').dataset.copyToken;$('cfhNotesUtility').classList.remove('cfh-note-color-picker','cfh-notes-label-manager','cfh-note-unlock');$('cfhNotesUtilityBody').removeAttribute('role');$('cfhNotesUtilityBody').removeAttribute('aria-label');$('cfhNotesDrawer').close();$('cfhNotesUtilityTitle').textContent=title;$('cfhNotesUtilityBody').replaceChildren();showDialog('cfhNotesUtility');return $('cfhNotesUtilityBody');}
 function editLabels(create=false){
  const host=utility('Labels');$('cfhNotesUtility').classList.add('cfh-notes-label-manager');
  const valid=(name,id)=>{if(labels().some(l=>l.id!==id&&l.name.toLocaleLowerCase()===name.toLocaleLowerCase())){toast('That label already exists.');return false;}return true;};
@@ -719,27 +719,7 @@ function showNoteSettings(){
  total.setAttribute('role','switch');total.setAttribute('aria-checked',String(draft.showRightTotal===true));
  const tags=optionsRow(body,'Show color tags','palette',()=>{notesSync.savePref('display',{...globalNotePrefs(),showColorTags:!draft.showColorTags});applyGlobalNotePrefs();tags.setAttribute('aria-checked',String(draft.showColorTags));tags.blur();saveDraft();updateColorPreview();});
  tags.setAttribute('role','switch');tags.setAttribute('aria-checked',String(!!draft.showColorTags));
- {
-  const range=draft.kind==='list'?null:noteOptionsRange(),selectedItem=draft.kind==='list'?activeFormatItem():null;
-  const label=el('label','','Section background color'),picker=el('input');picker.type='color';picker.value=selectedItem?.format?.background||'#d8f6e9';label.append(picker);
-  const apply=button('Apply to selected text',()=>{
-   if(draft.kind==='list'){
-    if(!selectedItem||!draft.items?.includes(selectedItem)){toast('Tap a checklist row first.');return;}
-    selectedItem.format={...selectedItem.format,background:picker.value};
-    editorPanel();renderChecklist();saveDraft();return;
-   }
-   if(!range||range.collapsed||[...formatBody.querySelectorAll('[data-audio-id],[data-note-inline-check]')].some(node=>range.intersectsNode(node))){
-    toast('Select the text you want to color first.');return;
-   }
-   editorPanel();
-   const section=el('span');section.dataset.noteBackground=picker.value;section.style.backgroundColor=picker.value;
-   section.append(range.extractContents());range.insertNode(section);
-   // A new color overrides any earlier color within the selection.
-   section.querySelectorAll('[data-note-background]').forEach(node=>{delete node.dataset.noteBackground;node.style.removeProperty('background-color');});
-   range.setStartAfter(section);range.collapse(true);focusNoteRange(range);saveDraft();
-  });
-  body.append(label,apply);
- }
+
 }
 async function notePasswordHash(password,salt){
  const encoder=new TextEncoder();
@@ -765,7 +745,7 @@ function credentialField(type,label,{automatic=false,onComplete=()=>{}}={}){
  const wrap=el('div','cfh-pattern-wrap'),grid=el('div','cfh-pattern-grid'),status=el('p','','Connect at least 4 dots'),nodes=[],sequence=[];
  const trace=document.createElementNS('http://www.w3.org/2000/svg','svg'),line=document.createElementNS(trace.namespaceURI,'polyline');trace.setAttribute('viewBox','0 0 300 300');trace.setAttribute('aria-hidden','true');trace.classList.add('cfh-pattern-trace');line.setAttribute('fill','none');line.setAttribute('stroke','#00a887');line.setAttribute('stroke-width','5');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');trace.append(line);grid.append(trace);
  let dragging=false,blocked=false;
- const update=()=>{nodes.forEach((b,i)=>b.classList.toggle('is-selected',sequence.includes(i+1)));status.textContent=sequence.length+' dots selected';line.setAttribute('points',sequence.map(n=>[50+100*((n-1)%3),50+100*Math.floor((n-1)/3)].join(',')).join(' '));};
+ const update=()=>{nodes.forEach((b,i)=>b.classList.toggle('is-selected',sequence.includes(i+1)));status.textContent=sequence.length?sequence.length+' dots selected':'Connect at least 4 dots';line.setAttribute('points',sequence.map(n=>[50+100*((n-1)%3),50+100*Math.floor((n-1)/3)].join(',')).join(' '));};
  const add=n=>{if(sequence.includes(n))return;const prev=sequence.at(-1);if(prev){const a=[(prev-1)%3,Math.floor((prev-1)/3)],b=[(n-1)%3,Math.floor((n-1)/3)];const dx=b[0]-a[0],dy=b[1]-a[1];if(dx%2===0&&dy%2===0){const middle=(a[1]+dy/2)*3+a[0]+dx/2+1;if(!sequence.includes(middle))sequence.push(middle);}}sequence.push(n);update();};
  for(let n=1;n<=9;n++){const b=button('',()=>{if(!dragging&&!blocked)add(n);},'cfh-pattern-dot');b.dataset.dot=String(n);b.setAttribute('aria-label',label+' dot '+n);nodes.push(b);grid.append(b);}
  const track=e=>{const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-dot]');if(hit&&grid.contains(hit))add(Number(hit.dataset.dot));};
@@ -806,7 +786,7 @@ function recoverNote(note,body,done){
 }
 function unlockNote(note){
  const body=utility('Unlock note'),credential=currentCredential(note),type=credential?.type||'password';
- const dialog=$('cfhNotesUtility');$('cfhNotesUtilityClose').hidden=true;
+ const dialog=$('cfhNotesUtility');dialog.classList.add('cfh-note-unlock');$('cfhNotesUtilityClose').hidden=true;
  const form=el('form'),error=el('p','cfh-note-options-error');error.setAttribute('role','status');
  let busy=false;const valid=()=>dialog.open&&form.isConnected&&body.contains(form);
  async function attempt(value){
@@ -899,14 +879,22 @@ const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 #cfhNotesPage .cfh-note-card.is-locked{position:relative}
 #cfhNotesPage .cfh-note-card-lock{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:64px;height:64px;fill:none;stroke:#1b1844;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #cfhNotesUtilityClose[hidden]{display:none!important}
-#cfhNotesUtility,#cfhNotesAttachmentPanel,#cfhNotesCreateMenu,#cfhNotesSortMenu{height:auto;min-height:0;max-height:85dvh;overflow-y:auto}
+#cfhNotesUtility,#cfhNotesAttachmentPanel,#cfhNotesCreateMenu,#cfhNotesSortMenu{height:fit-content;min-height:0;max-height:85dvh;overflow-y:auto}
+#cfhNotesUtility.cfh-note-unlock{position:fixed;inset:0;margin:auto;height:fit-content;min-height:0;max-height:85dvh;padding:20px;box-sizing:border-box}
+#cfhNotesUtility.cfh-note-unlock h2{margin:0 0 8px}
+#cfhNotesUtility.cfh-note-unlock #cfhNotesUtilityBody{display:grid;gap:8px;min-height:0;height:auto;align-content:start}
+#cfhNotesUtility.cfh-note-unlock form{gap:6px;min-height:0}
+#cfhNotesUtility.cfh-note-unlock .cfh-pattern-grid{width:min(100%,240px);margin:0 auto}
+#cfhNotesUtility.cfh-note-unlock p{margin:0}
+#cfhNotesUtility.cfh-note-unlock .cfh-note-options-error:empty{display:none}
+#cfhNotesUtility.cfh-note-unlock #cfhNotesUtilityBody>button{margin:0;min-height:44px}
 .cfh-credential-wrong .cfh-pattern-dot.is-selected::after{background:#d32f2f;box-shadow:0 0 0 7px #d32f2f33}
 .cfh-credential-wrong .cfh-pattern-trace polyline{stroke:#d32f2f}
 input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!important}
 
 .cfh-pattern-grid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:0;aspect-ratio:1;max-width:240px;margin:12px auto;touch-action:none}.cfh-pattern-trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.cfh-pattern-grid .cfh-pattern-dot{position:relative;z-index:1}.cfh-pattern-grid .cfh-pattern-dot{display:grid;place-items:center;width:56px;height:56px;margin:auto;border:0;border-radius:50%;background:transparent}.cfh-pattern-dot::after{content:'';width:13px;height:13px;border-radius:50%;background:#1b1844}.cfh-pattern-dot.is-selected::after{background:#00c49a;box-shadow:0 0 0 7px #00c49a33}.cfh-pattern-wrap{text-align:center}.cfh-pattern-wrap p{font-size:13px}
 
-#cfhNotesMorePanel.cfh-note-options{height:auto;min-height:0;box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:85dvh;overflow:auto;border:0;border-radius:26px 26px 0 0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--cfh-note-background,#fff);color:#1b1844;box-shadow:0 -6px 28px #0002}
+#cfhNotesMorePanel.cfh-note-options{height:fit-content;min-height:0;box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:85dvh;overflow:auto;border:0;border-radius:26px 26px 0 0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--cfh-note-background,#fff);color:#1b1844;box-shadow:0 -6px 28px #0002}
 #cfhNotesMorePanel[hidden]{display:none!important}
 #cfhNotesEditorBox.cfh-note-live-colors .cfh-note-editor-content{padding:0;background:var(--cfh-note-last-color,var(--cfh-note-background))}
 #cfhNotesEditorBox.cfh-note-live-colors #cfhNotesTitle{box-sizing:border-box;padding:14px 22px 18px;background:var(--cfh-note-first-color)}
