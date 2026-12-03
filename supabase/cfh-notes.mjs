@@ -140,7 +140,7 @@ function editLabels(create=false){
   remove:id=>{const current=labels();if(!current.some(l=>l.id===id))return false;const previous=read();if(!write(removeLabel(previous,id)))return false;if(!saveLabels(current.filter(l=>l.id!==id))){write(previous);return false;}if(filter==='label:'+id)filter='all';render();toast('Label deleted. Notes kept.');return true;}
  });
 }
-function settings(){const host=utility('Notes settings');host.append(el('p','','Notes and attachments sync across Cashflow Hub devices signed into the same account.'));host.append(el('p','','Reminder dates appear in the app. Notes notification delivery is not enabled yet.'));for(const [key,label] of [['showRightTotal','Show totals on the right']]){const control=button(label,()=>{notesSync.savePref('display',{...globalNotePrefs(),[key]:!globalNotePrefs()[key]});control.setAttribute('aria-checked',String(!!globalNotePrefs()[key]));applyGlobalNotePrefs();if(draft){checklist.repaint();updateColorPreview();}});control.setAttribute('role','switch');control.setAttribute('aria-checked',String(!!globalNotePrefs()[key]));host.append(control);}host.append(button('Switch list / grid',()=>{view=view==='grid'?'list':'grid';prefs();render();toast(view==='grid'?'Grid view':'List view');}));}
+function settings(){const host=utility('Notes settings');host.append(el('p','','Notes and attachments sync across Cashflow Hub devices signed into the same account.'));host.append(el('p','','Reminder dates appear in the app. Notes notification delivery is not enabled yet.'));for(const [key,label] of [['showRightTotal','Show totals on the right']]){const control=button(label,()=>{notesSync.savePref('display',{...globalNotePrefs(),[key]:!globalNotePrefs()[key]});control.setAttribute('aria-checked',String(!!globalNotePrefs()[key]));applyGlobalNotePrefs();if(draft){checklist.repaint();updateColorPreview();}});control.setAttribute('role','switch');control.setAttribute('aria-checked',String(!!globalNotePrefs()[key]));host.append(control);}host.append(button('Authenticator setup',()=>showAuthenticatorSetup()));host.append(button('Switch list / grid',()=>{view=view==='grid'?'list':'grid';prefs();render();toast(view==='grid'?'Grid view':'List view');}));}
 function help(){const host=utility('Notes help');for(const t of ['Use the note button to create text, a checklist, an image attachment, a drawing or an audio attachment.','Notes save as you type. Pin important notes, choose a color, assign a label or set a reminder date.','Archived notes are kept separately. Deleted notes stay in Deleted until you restore or permanently delete them.','To report a problem, share the app version and a screenshot in your Cashflow Hub chat.'])host.append(el('p','',t));}
 function reminderText(value){return formatReminderDate(value);}
 function render(){selectionMenu.close();cancelDrag();const host=$('cfhNotesList');if(!host)return;host.replaceChildren();const q=$('cfhNotesSearch').value.trim(),all=read(),positions=new Map(manualIds(all).map((id,i)=>[id,i])),matches=all.filter(n=>noteMatches(n,filter,q)).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(sort==='custom'?positions.get(a.id)-positions.get(b.id):compareNotes(a,b,sort)));syncSortChoices();host.classList.toggle('is-custom-order',sort==='custom');$('cfhNotesLayout').setAttribute('aria-label',view==='grid'?'Switch to list view':'Switch to grid view');$('cfhNotesLayout').setAttribute('aria-pressed',String(view==='list'));$('cfhNotesLayout').replaceChildren(svg(view==='grid'?'listView':'gridView'));
@@ -801,37 +801,91 @@ function chooseCredential(body,done,title='Set note protection'){
  }));
 }
 function openVerifiedNote(note){$('cfhNotesUtility').close();open(note.id,'text',unlockPermit);}
-function recoverNote(note,body,done){
- securityTitle(body,'Email recovery');
- const owner=notesOwner,client=notesClient,original=JSON.stringify(note.passwordLock),active=()=>body.isConnected&&body.closest('dialog')?.open&&notesOwner===owner&&notesClient===client;
- body.replaceChildren(el('p','cfh-note-options-hint','Verify your registered email to reset only this note.'));
- const error=el('p','cfh-note-options-error');error.setAttribute('role','status');
- const send=button('Send verification code',async()=>{await requestCode();});
- async function requestCode(){
-  send.disabled=true;error.textContent='';
-  try{
-   if(!client||!navigator.onLine||!active())throw Error('Connect to the internet and sign in first.');
-   const {data,error:authError}=await client.auth.getUser();if(authError||data.user?.id!==owner||!data.user.email||!active())throw Error('Could not verify your signed-in account.');
-   const email=data.user.email;const result=await client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(result.error)throw result.error;if(!active())return;
-   showCode(email);
-  }catch(e){if(active())error.textContent=e.message||'Could not send code.';}finally{send.disabled=false;}
+// Recovery challenges use Supabase Auth, not locally generated or stored secrets.
+function recoveryContext(body){
+ const owner=notesOwner,client=notesClient,dialog=body.closest('dialog');
+ const active=()=>!!owner&&!!client&&navigator.onLine&&body.isConnected&&dialog?.open&&notesOwner===owner&&notesClient===client;
+ async function user(){if(!active())throw Error('Connect to the internet and sign in first.');const {data,error}=await client.auth.getUser();if(error||data.user?.id!==owner||!active())throw Error('Could not verify your signed-in account.');return data.user;}
+ async function factors(){await user();const {data,error}=await client.auth.mfa.listFactors();if(error)throw error;if(!active())throw Error('Recovery closed.');return (data.totp||[]).filter(f=>f.status==='verified');}
+ return {owner,client,active,user,factors};
+}
+function recoveryCodeField(body,label,verify,extra=[]){
+ const field=el('input');field.type='text';field.inputMode='numeric';field.maxLength=6;field.autocomplete='one-time-code';field.placeholder='000000';field.setAttribute('aria-label',label);
+ const error=el('p','cfh-note-options-error');error.setAttribute('role','status');let busy=false;
+ field.oninput=async()=>{field.value=field.value.replace(/\D/g,'').slice(0,6);if(busy||field.value.length!==6)return;busy=true;field.disabled=true;for(const control of extra)control.disabled=true;error.textContent='';
+  try{await verify(field.value,()=>body.contains(field)&&body.closest('dialog')?.open);}
+  catch(e){if(body.contains(field)){error.textContent=e.message||'Verification failed.';field.value='';}}
+  finally{busy=false;field.disabled=false;for(const control of extra)control.disabled=false;}
+ };
+ body.append(field,error,...extra);field.focus();
+}
+function emailRecoveryChallenge(body,ctx,done){
+ securityTitle(body,'Email verification');
+ const send=button('Send verification code',request),error=el('p','cfh-note-options-error');error.setAttribute('role','status');
+ body.replaceChildren(el('p','cfh-note-options-hint','Verify your registered account email.'),send,error);
+ let nextSend=0;
+ async function request(){
+  if(Date.now()<nextSend){error.textContent='Wait a minute before requesting another code.';return;}send.disabled=true;error.textContent='';
+  try{const user=await ctx.user();if(!user.email)throw Error('No registered email.');const email=user.email;
+   const {error:sendError}=await ctx.client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(sendError)throw sendError;if(!ctx.active()||!body.contains(send))return;nextSend=Date.now()+60000;
+   body.replaceChildren(el('p','cfh-note-options-hint','Enter the six-digit code sent to your registered email. If you received a sign-in link, the email code template is not active yet.'));
+   const resend=button('Resend code',()=>{if(Date.now()<nextSend){toast('Wait a minute before requesting another code.');return;}body.replaceChildren(send,error);void request();});
+   recoveryCodeField(body,'Email verification code',async(code,valid)=>{const {data,error:otpError}=await ctx.client.auth.verifyOtp({email,token:code,type:'email'});if(otpError||data.user?.id!==ctx.owner)throw Error('Incorrect or expired code.');if(!valid()||!ctx.active())throw Error('Recovery closed.');await ctx.user();if(valid()&&ctx.active())await done();},[resend]);
+  }catch(e){if(ctx.active()&&body.contains(send))error.textContent=e.message||'Could not send code.';}finally{send.disabled=false;}
  }
- function showCode(email){
-  body.replaceChildren(el('p','cfh-note-options-hint','Enter the six-digit code sent to your registered email. Do not open a sign-in link.'));
-  const input=el('input');input.type='text';input.inputMode='numeric';input.maxLength=6;input.autocomplete='one-time-code';input.setAttribute('aria-label','Email verification code');input.placeholder='000000';
-  let busy=false;
-  async function verify(){
-   if(busy||!active()||!body.contains(input)||!/^\d{6}$/.test(input.value))return;busy=true;input.disabled=true;error.textContent='';
-   try{const {data,error:otpError}=await client.auth.verifyOtp({email,token:input.value,type:'email'});if(otpError||data.user?.id!==owner)throw Error('Incorrect or expired code.');
-    if(!active()||!body.contains(input))return;
-    chooseCredential(body,async (credential,valid)=>{if(!valid()||!active())throw Error('Recovery session closed.');const latest=read().find(n=>n.id===note.id);if(!latest||JSON.stringify(latest.passwordLock)!==original)throw Error('Note protection changed. Start recovery again.');await done(credential,valid);setAttempts(note,{});},'Reset note protection');
-   }catch(e){if(active()&&body.contains(input)){error.textContent=e.message||'Verification failed.';input.value='';}}finally{busy=false;input.disabled=false;}
-  }
-  input.oninput=()=>{input.value=input.value.replace(/\D/g,'').slice(0,6);if(input.value.length===6)void verify();};
-  const resend=button('Resend code',()=>{if(busy)return;body.replaceChildren(send,error);void requestCode();});
-  body.append(input,error,resend);input.focus();
- }
- body.append(send,error);
+}
+async function verifyTotp(ctx,factorId,code){
+ await ctx.user();const {data:challenge,error:challengeError}=await ctx.client.auth.mfa.challenge({factorId});if(challengeError)throw challengeError;
+ const {error}=await ctx.client.auth.mfa.verify({factorId,challengeId:challenge.id,code});if(error)throw Error('Incorrect or expired authenticator code.');
+ await ctx.user();
+}
+function authenticatorChallenge(body,ctx,factors,done){
+ securityTitle(body,'Authenticator verification');body.replaceChildren(el('p','cfh-note-options-hint','Enter the current six-digit code from Authy or your authenticator.'));
+ let factorId=factors[0]?.id;
+ if(factors.length>1){const select=el('select');select.setAttribute('aria-label','Authenticator');for(const [i,f] of factors.entries())select.append(new Option(f.friendly_name||'Authenticator '+(i+1),f.id));select.onchange=()=>factorId=select.value;body.append(select);}
+ recoveryCodeField(body,'Authenticator code',async(code,valid)=>{await verifyTotp(ctx,factorId,code);if(!valid()||!ctx.active())throw Error('Recovery closed.');await done();});
+}
+async function showAuthenticatorSetup(){
+ const body=utility('Authenticator setup'),ctx=recoveryContext(body),error=el('p','cfh-note-options-error');error.setAttribute('role','status');
+ body.append(el('p','','Checking authenticator setup…'));
+ try{
+  const factors=await ctx.factors();if(!ctx.active())return;body.replaceChildren();
+  if(factors.length){body.append(el('p','','Authenticator is enabled for this account.'),button('Test authenticator',()=>authenticatorChallenge(body,ctx,factors,()=>{if(ctx.active())body.replaceChildren(el('p','','Authenticator verified successfully.'));})),button('Back to Notes settings',settings));return;}
+  body.append(el('p','','Set up Authy once to recover protected notes. You can scan a QR code or enter a setup key manually.'),button('Set up authenticator',()=>emailRecoveryChallenge(body,ctx,async()=>{
+   if(!ctx.active())return;const existing=await ctx.factors();if(existing.length){authenticatorChallenge(body,ctx,existing,()=>{if(ctx.active())body.replaceChildren(el('p','','Authenticator verified successfully.'));});return;}
+   body.replaceChildren(el('p','','Preparing authenticator…'));const marker=body.firstChild;
+   const {data,error:enrollError}=await ctx.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Cashflow Hub Notes '+new Date().toISOString(),issuer:'Cashflow Hub'});
+   if(enrollError){if(ctx.active()&&body.contains(marker))body.replaceChildren(el('p','cfh-note-options-error',enrollError.message),button('Back',showAuthenticatorSetup));return;}
+   if(!ctx.active()||!body.contains(marker))return;
+   securityTitle(body,'Scan QR code');body.replaceChildren(el('p','','Scan this QR code in Twilio Authy Authenticator.'));
+   const image=el('img','cfh-authenticator-qr');image.alt='Authenticator setup QR code';image.src=data.totp.qr_code;body.append(image);
+   const manual=el('details'),summary=el('summary','','Enter setup key manually'),key=el('code','cfh-authenticator-key',data.totp.secret);manual.append(summary,key);body.append(manual);
+   const cancel=button('Cancel setup',async()=>{cancel.disabled=true;try{await ctx.user();const result=await ctx.client.auth.mfa.unenroll({factorId:data.id});if(result.error)throw result.error;if(ctx.active())showAuthenticatorSetup();}catch(e){toast(e.message||'Could not cancel setup.');cancel.disabled=false;}});
+   recoveryCodeField(body,'Authenticator confirmation code',async(code,valid)=>{await verifyTotp(ctx,data.id,code);if(!valid()||!ctx.active())return;body.replaceChildren(el('p','','Authenticator successfully enabled.'),button('Back to Notes settings',settings));},[cancel]);
+  })));
+ }catch(e){if(ctx.active()||body.closest('dialog')?.open)body.replaceChildren(el('p','cfh-note-options-error',e.message||'Authenticator setup unavailable.'),button('Back to Notes settings',settings));}
+}
+async function recoverNote(note,body,done){
+ securityTitle(body,'Recover note');
+ const ctx=recoveryContext(body),original=JSON.stringify(note.passwordLock);
+ body.replaceChildren(el('p','','Checking recovery methods…'));const marker=body.firstChild;
+ const alive=()=>ctx.active()&&body.contains(marker);
+ const reset=()=>{
+  if(!ctx.active())throw Error('Recovery closed.');
+  const verifiedAt=Date.now();
+  chooseCredential(body,async (credential,valid)=>{if(!valid()||!ctx.active()||Date.now()-verifiedAt>300000)throw Error('Recovery expired. Start again.');const latest=read().find(n=>n.id===note.id);if(!latest||JSON.stringify(latest.passwordLock)!==original)throw Error('Note protection changed. Start recovery again.');await done(credential,valid);setAttempts(note,{});},'Reset note protection');
+ };
+ try{
+  const factors=await ctx.factors();if(!alive())return;
+  body.replaceChildren(el('p','cfh-note-options-hint','Choose a recovery method. Only this note will be reset.'));
+  if(factors.length)body.append(button('Authenticator app',()=>authenticatorChallenge(body,ctx,factors,reset)));
+  body.append(button(factors.length?'Email verification + authenticator':'Email verification',()=>emailRecoveryChallenge(body,ctx,async()=>{
+   const current=await ctx.factors();if(!ctx.active())return;
+   if(current.length)authenticatorChallenge(body,ctx,current,reset);
+   else if(factors.length)throw Error('Authenticator configuration changed. Start recovery again.');
+   else reset();
+  })));
+ }catch(e){if(body.contains(marker))body.replaceChildren(el('p','cfh-note-options-error',e.message||'Recovery unavailable.'));}
 }
 function unlockNote(note){
  const body=utility('Unlock note'),credential=currentCredential(note),type=credential?.type||'password';
@@ -1025,6 +1079,8 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 #cfhNotesMorePanel .cfh-note-options-primary{background:#00e5ad;color:#1b1844;font-weight:600}
 .cfh-note-options-hint{font:13px/1.5 Arial,sans-serif;color:#514a65}
 .cfh-note-options-error{font-size:13px;color:#a3273d}
+.cfh-authenticator-qr{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;margin:8px auto;background:#fff;padding:8px;box-sizing:border-box}
+.cfh-authenticator-key{display:block;overflow-wrap:anywhere;margin:8px 0;user-select:all}
 #cfhNotesMorePanel[data-security-page=true] .cfh-note-options-error:empty,#cfhNotesUtility .cfh-note-options-error:empty{display:none}
 #cfhNotesMorePanel[data-security-page=true] .cfh-security-form{gap:6px}
 #cfhNotesMorePanel[data-security-page=true] .cfh-pattern-grid{width:min(100%,220px);margin:0 auto}
