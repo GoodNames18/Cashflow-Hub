@@ -159,13 +159,27 @@ colorPreview.hidden=true;
 $('cfhNotesDescriptionFlow').after(colorPreview);
 const colorEditor=$('cfhNotesAudioAttachments');
 const colorChecklist=$('cfhNotesChecklist');
+const colorBox=$('cfhNotesEditorBox');
+const colorScroll=colorBox.querySelector('.cfh-note-editor-content');
+function syncColorChrome(){
+ if(colorPreview.hidden)return;
+ const rows=[...colorPreview.querySelectorAll('.cfh-note-color-row')];
+ const fallback=colors[selectedColor]||colors.white;
+ const bounds=colorScroll.getBoundingClientRect();
+ const at=y=>rows.find(row=>{const rect=row.getBoundingClientRect();return rect.bottom>y&&rect.top<=y;})||(y<rows[0]?.getBoundingClientRect().top?rows[0]:rows.at(-1));
+ colorBox.style.setProperty('--cfh-note-top-color',at(bounds.top+1)?.dataset.colorBackground||fallback);
+ colorBox.style.setProperty('--cfh-note-bottom-color',at(bounds.bottom-1)?.dataset.colorBackground||fallback);
+}
+colorScroll.addEventListener('scroll',syncColorChrome,{passive:true});
+window.addEventListener('resize',syncColorChrome);
 function colorSourceParts(){
  if(draft.kind!=='list')return noteContent(draft).map((part,index)=>({...part,sourceIndex:index}));
  return checklistColorParts(draft.items,colors);
 }
 function revealColorSource(focus=false){
  colorPreview.hidden=true;
- $('cfhNotesEditorBox').classList.remove('cfh-note-color-preview-active');
+ colorBox.classList.remove('cfh-note-color-preview-active');
+ for(const variable of ['--cfh-note-top-color','--cfh-note-bottom-color','--cfh-note-first-color','--cfh-note-last-color'])colorBox.style.removeProperty(variable);
  if(focus){if(draft?.kind==='list')colorChecklist.querySelector('textarea')?.focus();else noteFlow.focusEnd();}
 }
 function updateColorPreview(){
@@ -178,13 +192,23 @@ function updateColorPreview(){
  const visibleItems=parts.filter(part=>part.itemId).map(part=>({...draft.items.find(item=>item.id===part.itemId),text:part.text}));
  const calculations=draft.showRightTotal===true?checklistMathResults(visibleItems):new Map();
  const totals=draft.showRightTotal===true?nameTotals(visibleItems):new Map();
+ const fallback=colors[selectedColor]||colors.white;
  for(const group of layout){
-  const row=el('div','cfh-note-color-row');row.style.gridTemplateColumns='repeat('+group.length+',minmax(0,1fr))';
-  for(const cell of group){
+  const cells=group.map(cell=>({...cell,parts:cell.parts.filter(part=>!(part.type==='check'&&part.itemId&&part.checked&&draft.checkedExpanded===false))}));
+  // A row that only contained hidden checked items must not reserve space.
+  const hasContent=cell=>cell.parts.some(part=>part.type==='text'?part.text.trim():part.type!=='check'||!part.itemId||(!part.divider&&part.text.trim()));
+  // Keep an intentional divider-only group unless its actual checklist rows were hidden.
+  const hiddenItems=group.some(cell=>cell.parts.some(part=>part.type==='check'&&part.itemId&&part.checked&&draft.checkedExpanded===false));
+  if(!cells.some(hasContent)&&(hiddenItems||!cells.some(cell=>cell.parts.some(part=>part.divider))))continue;
+  const paint=cells.map(cell=>cell.color||fallback);
+  const background=paint.length===1?paint[0]:'linear-gradient(to right,'+paint.map((color,i)=>color+' '+(i*100/paint.length)+'% '+((i+1)*100/paint.length)+'%').join(',')+')';
+  const row=el('div','cfh-note-color-row');row.style.gridTemplateColumns='repeat('+cells.length+',minmax(0,1fr))';row.dataset.colorBackground=background;
+  for(const cell of cells){
    const section=el('div','cfh-note-color-section');
-   if(cell.color){section.style.backgroundColor=cell.color;section.classList.add('is-colored');}
+   section.style.backgroundColor=cell.color||fallback;section.classList.add('is-colored');
    for(const part of cell.parts){
     if(part.type==='text'){
+     if(draft.kind==='list'&&!part.text.trim())continue;
      let start=0;
      for(const result of noteMathResults(part.text)){
       section.append(makeNoteText({...part,text:part.text.slice(start,result.offset)}));
@@ -193,7 +217,7 @@ function updateColorPreview(){
      }
      section.append(makeNoteText({...part,text:part.text.slice(start)}));
     }else if(part.type==='check'){
-     if(part.itemId&&part.checked&&draft.checkedExpanded===false)continue;
+     if(part.itemId&&!part.divider&&!part.text.trim())continue;
      if(part.divider){section.append(el('hr'));continue;}
      const line=el('div','cfh-note-color-check'),check=el('input'),label=el('span','',part.itemId?displayMathResults(part.text,calculations.get(part.itemId)):displayNoteMath(part.text));
      check.type='checkbox';check.checked=part.checked;check.disabled=!!draft.deletedAt;check.setAttribute('aria-label','Complete '+part.text);
@@ -215,8 +239,19 @@ function updateColorPreview(){
   }
   colorPreview.append(row);
  }
+ const rows=[...colorPreview.children];
+ const first=rows[0]?.dataset.colorBackground||fallback,last=rows.at(-1)?.dataset.colorBackground||fallback;
+ if(draft.kind==='list'&&draft.items.some(item=>item.checked&&!item.divider)){
+  const toggle=button(draft.checkedExpanded===false?'Show checked items':'Hide checked items',()=>{
+   draft.checkedExpanded=draft.checkedExpanded===false;checklist.render(draft);saveDraft();updateColorPreview();
+  },'cfh-note-color-checked-toggle');
+  toggle.setAttribute('aria-expanded',String(draft.checkedExpanded!==false));colorPreview.append(toggle);
+ }
  colorPreview.hidden=false;
- $('cfhNotesEditorBox').classList.add('cfh-note-color-preview-active');
+ colorBox.style.setProperty('--cfh-note-first-color',first);
+ colorBox.style.setProperty('--cfh-note-last-color',last);
+ colorBox.classList.add('cfh-note-color-preview-active');
+ syncColorChrome();
 }
 colorPreview.addEventListener('click',event=>{if(!event.target.closest('input,button'))revealColorSource(true);});
 for(const host of [colorEditor,colorChecklist])host.addEventListener('focusout',()=>setTimeout(()=>{if(!draft||$('cfhNotesEditor').hidden||colorEditor.contains(document.activeElement)||colorChecklist.contains(document.activeElement))return;saveDraft();updateColorPreview();},0));
@@ -755,16 +790,23 @@ async function copyNoteText(text){if(navigator.clipboard?.writeText)return navig
 const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 #cfhNotesMorePanel.cfh-note-options{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:85dvh;overflow:auto;border:0;border-radius:26px 26px 0 0;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:var(--cfh-note-background,#fff);color:#1b1844;box-shadow:0 -6px 28px #0002}
 #cfhNotesMorePanel[hidden]{display:none!important}
-.cfh-note-color-preview{font:16px/1.65 Arial,sans-serif;color:#1B1844;white-space:pre-wrap;overflow-wrap:anywhere}
+.cfh-note-color-preview{display:flex;flex:1 0 auto;flex-direction:column;min-width:0;font:16px/1.5 Arial,sans-serif;color:#1B1844;white-space:pre-wrap;overflow-wrap:anywhere}
+#cfhNotesEditorBox.cfh-note-color-preview-active .cfh-note-editor-content{padding:0;background:var(--cfh-note-last-color,var(--cfh-note-background))}
+#cfhNotesEditorBox.cfh-note-color-preview-active #cfhNotesTitle{box-sizing:border-box;padding:14px 22px 18px;background:var(--cfh-note-first-color,var(--cfh-note-background))}
+#cfhNotesEditorBox.cfh-note-color-preview-active #cfhNotesDescriptionFlow{display:none!important}
+#cfhNotesEditorBox.cfh-note-color-preview-active .cfh-note-editor-header{background:var(--cfh-note-top-color,var(--cfh-note-background))}
+#cfhNotesEditorBox.cfh-note-color-preview-active .cfh-note-editor-footer,#cfhNotesEditorBox.cfh-note-color-preview-active .cfh-note-editor-panel{background:var(--cfh-note-bottom-color,var(--cfh-note-background))}
+#cfhNotesEditorBox .cfh-note-editor-header,#cfhNotesEditorBox .cfh-note-editor-footer{transition:background-color .15s ease}
+.cfh-note-color-checked-toggle{background:var(--cfh-note-last-color,var(--cfh-note-background));color:inherit;border:0;margin:0;padding:10px 22px;text-align:left}
 .cfh-note-color-preview[hidden]{display:none!important}
 .cfh-note-color-preview-active #cfhNotesAudioAttachments,.cfh-note-color-preview-active #cfhNotesChecklist,.cfh-note-color-preview-active #cfhNotesAddItem{display:none!important}
-.cfh-note-color-row{display:grid;gap:1px;margin:0 0 1px}
+.cfh-note-color-row{display:grid;flex:0 0 auto;gap:0;margin:0}.cfh-note-color-row:last-of-type{flex-grow:1}
 .cfh-note-color-section{min-width:0}
-.cfh-note-color-section.is-colored{padding:8px 10px;min-height:44px}
+.cfh-note-color-section.is-colored{padding:6px 22px;min-height:0;box-sizing:border-box}
 .cfh-note-color-section font[size="6"]{font-size:1.65em;font-weight:700}
 .cfh-note-color-section font[size="5"]{font-size:1.3em;font-weight:700}
-.cfh-note-color-check{display:flex;align-items:center;gap:8px}
-.cfh-note-color-check input{flex:0 0 20px;width:20px;height:20px;margin:0;accent-color:#009d7b}
+.cfh-note-color-check{display:flex;align-items:center;gap:10px;min-height:40px;white-space:normal}
+.cfh-note-color-check input{appearance:none;position:relative;box-sizing:border-box;flex:0 0 20px;width:20px;height:20px;margin:0;padding:0;border:1.6px solid #1B1844;border-radius:2px;background:transparent;cursor:pointer}.cfh-note-color-check input:checked{background:#00F8B9;border-color:#00F8B9}.cfh-note-color-check input:checked::after{content:'';position:absolute;left:5px;top:1px;width:6px;height:11px;border:solid #1B1844;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .cfh-note-color-check .is-checked{text-decoration:line-through}
 .cfh-note-color-total{margin-left:auto;color:#087959;font-size:11px;text-align:right;flex-shrink:0}
 .cfh-note-color-math{color:#087959;font-weight:600}
