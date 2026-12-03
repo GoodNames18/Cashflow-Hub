@@ -1,14 +1,22 @@
 import {nameTotals} from './cfh-notes-tools.mjs';
-import {noteContent} from './cfh-notes-content.mjs';
+import {noteContent,checklistRowColors,noteColorLayout,stripNoteColorTags} from './cfh-notes-content.mjs';
 import {displayNoteMath,checklistMathResults,displayMathResults} from './cfh-notes-math.mjs';
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 // Render from note data so offscreen rows are included and editor controls never appear.
-export async function createNoteImage(note,background,loadMedia){
- const width=480,pad=24,commands=[],probe=document.createElement('canvas'),ctx=probe.getContext('2d');
+export async function createNoteImage(note,background,loadMedia,palette={}){
+ const width=480,pad=24,commands=[],bands=[],probe=document.createElement('canvas'),ctx=probe.getContext('2d');
  if(!ctx)throw Error('Image export is unavailable.');
- let y=pad,ticks=0;const resources=[];let canvas;
+ let y=pad,ticks=0;
+ const listLayout=note.kind==='list'?checklistRowColors(note.items,palette,background):null;
+ const textParts=note.kind==='list'?null:noteContent(note);
+ const textLayout=textParts?noteColorLayout(textParts,palette):null;
+ const visible=(note.items||[]).filter(item=>!item.checked&&(item.divider||item.text?.trim()));
+ const first=listLayout?(listLayout.rows.get(visible[0]?.id)?.split?.[0]||listLayout.rows.get(visible[0]?.id)?.color):textLayout?.[0]?.[0]?.color;
+ let lastColor=first||background;
+ function band(top,bottom,color,x=0,w=width){if(bottom>top)bands.push({top,bottom,color:color||background,x,w});}
+const resources=[];let canvas;
  async function breathe(){if(++ticks%24===0)await pause();}
  try{
  function text(value,format={},indent=0){
@@ -41,32 +49,49 @@ export async function createNoteImage(note,background,loadMedia){
   commands.push({type:'image',image,x:pad,y,w:width-pad*2,h});y+=h+16;await breathe();
  }
  if(note.kind==='list'){
-  const totals=nameTotals(note.items),calculations=checklistMathResults(note.items);
-  for(const item of note.items||[]){await breathe();if(item.checked||(!item.divider&&!item.text?.trim()))continue;
-   if(item.divider){commands.push({type:'divider',y:y+12});y+=28;continue;}
-   commands.push({type:'box',x:pad,y:y+4});text(displayMathResults(item.text,calculations.get(item.id))+(totals.has(item.id)?' ('+totals.get(item.id)+')':''),item.format||{},32);y+=10;
+  const cleanItems=(note.items||[]).map(item=>({...item,text:listLayout.rows.get(item.id)?.text||''}));const totals=nameTotals(cleanItems),calculations=checklistMathResults(cleanItems);
+  band(0,y,lastColor);
+  for(const item of cleanItems){await breathe();if(item.checked||(!item.divider&&!item.text?.trim()&&!listLayout.rows.get(item.id)?.split))continue;
+   const info=listLayout.rows.get(item.id),start=y;
+   if(item.divider){commands.push({type:'divider',y:y+12});y+=28;}
+   else{commands.push({type:'box',x:pad,y:y+4});text(displayMathResults(item.text,calculations.get(item.id))+(totals.has(item.id)?' ('+totals.get(item.id)+')':''),item.format||{},32);y+=10;}
+   if(info?.split){const middle=(start+y)/2;band(start,middle,info.split[0]);band(middle,y,info.split[1]);lastColor=info.split[1];}else{lastColor=info?.color||background;band(start,y,lastColor);}
+
   }
  }else{
   // Adjacent spans retain their style and share a line until an explicit newline.
-  let x=pad;const lineHeight=44;
-  for(const part of noteContent(note)){
-   if(part.type==='audio'){if(x!==pad){y+=lineHeight;x=pad;}text('♫ Recording');continue;}
+  band(0,y,lastColor);
+  const lineHeight=44;
+  for(const group of textLayout||[[{parts:textParts}]]){
+   const start=y,cellWidth=width/group.length,ends=[];
+   for(const [index,cell] of group.entries()){
+   y=start;const left=index*cellWidth+pad,right=(index+1)*cellWidth-pad;let x=left;
+   for(const part of cell.parts){
+   if(part.type==='audio'){if(x!==left){y+=lineHeight;x=left;}commands.push({type:'text',text:'♫ Recording',x:left,y,font:'400 19px Arial',size:19,format:{}});y+=lineHeight;continue;}
+   if(part.type==='check'){if(part.checked)continue;if(x!==left){y+=lineHeight;x=left;}commands.push({type:'box',x:left,y:y+4});x=left+32;}
    await breathe();const f=part.format||{},size=f.size==='h1'?30:f.size==='h2'?25:19;
    const font=`${f.i?'italic ':''}${f.b||f.size==='h1'||f.size==='h2'?'700':'400'} ${size}px Arial`;ctx.font=font;
-   for(const token of displayNoteMath(part.text||'').split(/(\n|\s+)/)){
-    if(token.includes('\n')){for(const c of token){if(c==='\n'){y+=lineHeight;x=pad;}}continue;}
+   for(const token of displayNoteMath(stripNoteColorTags(part.text,palette)).split(/(\n|\s+)/)){
+    if(token.includes('\n')){for(const c of token){if(c==='\n'){y+=lineHeight;x=left;}}continue;}
     const tokenWidth=ctx.measureText(token).width;
-    if(tokenWidth<=width-pad*2){if(x+tokenWidth>width-pad){y+=lineHeight;x=pad;}commands.push({type:'text',text:token,x,y,font,size,format:f});x+=tokenWidth;}
+    if(tokenWidth<=right-left){if(x+tokenWidth>right){y+=lineHeight;x=left;}commands.push({type:'text',text:token,x,y,font,size,format:f});x+=tokenWidth;}
     else{let run='';const flush=()=>{if(run){commands.push({type:'text',text:run,x,y,font,size,format:f});x+=ctx.measureText(run).width;run='';}};
-     for(const char of token){if(x+ctx.measureText(run+char).width>width-pad){flush();y+=lineHeight;x=pad;}run+=char;}flush();}
+     for(const char of token){if(x+ctx.measureText(run+char).width>right){flush();y+=lineHeight;x=left;}run+=char;}flush();}
     await breathe();
    }
-  }y+=lineHeight;
+   if(part.type==='check'){y+=lineHeight;x=left;}
+   }ends.push(y+lineHeight);
+   }
+   y=Math.max(...ends);
+   for(const [index,cell] of group.entries())band(start,y,cell.color||background,index*cellWidth,cellWidth);
+   lastColor=group.at(-1)?.color||background;
+  }
  }
+ band(y,y+pad,lastColor);
  const height=Math.ceil(y+pad),scale=Math.min(1,Math.sqrt(4000000/(width*height)),8192/height);
  if(scale<.5)throw Error('This note is too long for a single image.');
  await pause();canvas=document.createElement('canvas');canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);
- const out=canvas.getContext('2d');if(!out)throw Error('Image export is unavailable.');out.scale(scale,scale);out.fillStyle=background;out.fillRect(0,0,width,height);out.fillStyle='#1e1a42';out.strokeStyle='#1e1a42';out.lineWidth=1.5;out.textBaseline='top';
+ const out=canvas.getContext('2d');if(!out)throw Error('Image export is unavailable.');out.scale(scale,scale);out.fillStyle=background;out.fillRect(0,0,width,height);for(const b of bands){out.fillStyle=b.color;out.fillRect(b.x,b.top,b.w,b.bottom-b.top);}out.fillStyle='#1e1a42';out.strokeStyle='#1e1a42';out.lineWidth=1.5;out.textBaseline='top';
  for(const c of commands){
   await breathe();
   if(c.type==='image'){out.drawImage(c.image,c.x,c.y,c.w,c.h);continue;}
