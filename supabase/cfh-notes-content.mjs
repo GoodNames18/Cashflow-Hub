@@ -90,7 +90,7 @@ export function readNoteContent(host,onText){
 }
 
 // Color tags are stored verbatim, so editing or removing a tag never loses note content.
-export function noteColorLayout(parts,palette){
+export function noteColorLayout(parts,palette,{sideBySide:allowColumns=true}={}){
  const segments=[];let source='';
  for(const part of parts||[]){
   const value=part.type==='text'?part.text:'\uFFFC';
@@ -107,7 +107,7 @@ export function noteColorLayout(parts,palette){
  for(let i=0;i<tokens.length-1;i++){
   const open=tokens[i],close=tokens[i+1];
   if(open[1]||!close[1]||open[2].toLowerCase()!==close[2].toLowerCase())continue;
-  const between=source.slice(cursor,open.index),sideBySide=lastClose===cursor&&/^[ \t]*$/.test(between);
+  const between=source.slice(cursor,open.index),sideBySide=allowColumns&&lastClose===cursor&&/^[ \t]*$/.test(between);
   if(!sideBySide)plain(cursor,open.index);
   let start=open.index+open[0].length,end=close.index;
   if(source[start]==='\n')start++;
@@ -136,6 +136,8 @@ export function checklistColorParts(items,palette){
    if(!tag[1])before.push(tag[0]);else after.push(tag[0]);
   }
   if(before.length&&after.length&&tags[0][1]){
+   // A divider marks the end of the preceding section.
+   if(item.divider)return [row,{type:'text',text:tags.map(tag=>tag[0]).join(' ')+'\n'}];
    // A closing/opening pair starts the next section on this row.
    return [{type:'text',text:tags.map(tag=>tag[0]).join(' ')},row,{type:'text',text:'\n'}];
   }

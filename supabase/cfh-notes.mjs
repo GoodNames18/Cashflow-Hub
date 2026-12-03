@@ -184,7 +184,7 @@ function revealColorSource(focus=false){
 }
 function updateColorPreview(){
  if(!draft||$('cfhNotesEditor').hidden||draft.showColorTags||colorEditor.contains(document.activeElement)||colorChecklist.contains(document.activeElement)){revealColorSource();return;}
- const parts=colorSourceParts(),layout=noteColorLayout(parts,colors);
+ const parts=colorSourceParts(),layout=noteColorLayout(parts,colors,{sideBySide:draft.kind!=='list'});
  if(!layout){revealColorSource();return;}
  colorPreview.replaceChildren();
  const checks=[...colorEditor.querySelectorAll('[data-note-inline-check]')];
