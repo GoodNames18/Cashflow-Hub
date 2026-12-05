@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v215-authenticator-recovery';
+const CACHE_NAME = 'cashflow-hub-v216-verification-polish';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

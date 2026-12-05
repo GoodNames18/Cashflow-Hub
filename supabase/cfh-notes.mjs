@@ -45,7 +45,7 @@ function toast(text){$('cfhNotesToast').textContent=text;$('cfhNotesToast').hidd
 function lock(){if(bodyStyle!==null)return;lockedY=window.scrollY;bodyStyle=document.body.getAttribute('style')||'';Object.assign(document.body.style,{position:'fixed',top:-lockedY+'px',width:'100%',overflow:'hidden'});}
 function unlock(){if(['cfhNotesMorePanel','cfhNotesDrawer','cfhNotesCreateMenu','cfhNotesUtility','cfhNotesDrawing','cfhNotesRecording','cfhNotesImageViewer','cfhNotesSortMenu'].some(id=>$(id).open)||!$('cfhNotesEditor').hidden)return;if(bodyStyle!==null){document.body.setAttribute('style',bodyStyle);bodyStyle=null;window.scrollTo(0,lockedY);}}
 function showDialog(id){lock();$(id).showModal();}
-function outsideClose(d,dismiss=()=>d.close()){d.addEventListener('click',e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();});d.addEventListener('close',unlock);}
+function outsideClose(d,dismiss=()=>d.close()){let outsideStart=false;const outside=e=>{const r=d.getBoundingClientRect();return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom);};d.addEventListener('pointerdown',e=>{outsideStart=outside(e);},true);d.addEventListener('pointercancel',()=>{outsideStart=false;},true);d.addEventListener('click',e=>{const shouldClose=outsideStart&&outside(e);outsideStart=false;if(shouldClose)dismiss();});d.addEventListener('close',()=>{outsideStart=false;unlock();});}
 for(const id of ['cfhNotesDrawer','cfhNotesCreateMenu','cfhNotesUtility','cfhNotesSortMenu'])outsideClose($(id));
 function filterNotes(value){selection.clear();filter=value;$('cfhNotesDrawer').close();render();}
 function drawer(){const host=$('cfhNotesDrawerItems');host.replaceChildren();function row(label,icon,value){const b=button('',()=>filterNotes(value),'cfh-notes-drawer-row');b.append(svg(icon),el('span','',label));if(filter===value)b.setAttribute('aria-current','page');host.append(b);}
@@ -793,7 +793,7 @@ function chooseCredential(body,done,title='Set note protection'){
   credentialForm(body,type,'New '+credentialName(type),async (value,valid)=>{if(!valid())return false;
    securityTitle(body,'Confirm '+credentialName(type));body.replaceChildren(el('p','cfh-note-options-hint','Enter the same '+credentialName(type)+' again.'));
    credentialForm(body,type,'Confirm '+credentialName(type),async (repeat,valid)=>{
-    if(value!==repeat)throw Error('Entries do not match. Try again.');
+    if(value!==repeat)throw Error(type==='pattern'?"Patterns don't match. Try again.":"PINs don't match. Try again.");
     const salt=uid(),hash=await notePasswordHash(value,salt);if(!valid())throw Error('Security setup was closed.');
     await done({type,salt,hash},valid);return true;
    });return true;
@@ -810,14 +810,14 @@ function recoveryContext(body){
  return {owner,client,active,user,factors};
 }
 function recoveryCodeField(body,label,verify,extra=[]){
- const field=el('input');field.type='text';field.inputMode='numeric';field.maxLength=6;field.autocomplete='one-time-code';field.placeholder='000000';field.setAttribute('aria-label',label);
+ const field=el('input','cfh-recovery-code');field.type='text';field.inputMode='numeric';field.maxLength=6;field.autocomplete='one-time-code';field.placeholder='000000';field.setAttribute('aria-label',label);
  const error=el('p','cfh-note-options-error');error.setAttribute('role','status');let busy=false;
  field.oninput=async()=>{field.value=field.value.replace(/\D/g,'').slice(0,6);if(busy||field.value.length!==6)return;busy=true;field.disabled=true;for(const control of extra)control.disabled=true;error.textContent='';
   try{await verify(field.value,()=>body.contains(field)&&body.closest('dialog')?.open);}
   catch(e){if(body.contains(field)){error.textContent=e.message||'Verification failed.';field.value='';}}
   finally{busy=false;field.disabled=false;for(const control of extra)control.disabled=false;}
  };
- body.append(field,error,...extra);field.focus();
+ const controls=el('div','cfh-recovery-controls');controls.append(field,error,...extra);body.append(controls);field.focus();
 }
 function emailRecoveryChallenge(body,ctx,done){
  securityTitle(body,'Email verification');
@@ -828,7 +828,7 @@ function emailRecoveryChallenge(body,ctx,done){
   if(Date.now()<nextSend){error.textContent='Wait a minute before requesting another code.';return;}send.disabled=true;error.textContent='';
   try{const user=await ctx.user();if(!user.email)throw Error('No registered email.');const email=user.email;
    const {error:sendError}=await ctx.client.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(sendError)throw sendError;if(!ctx.active()||!body.contains(send))return;nextSend=Date.now()+60000;
-   body.replaceChildren(el('p','cfh-note-options-hint','Enter the six-digit code sent to your registered email. If you received a sign-in link, the email code template is not active yet.'));
+   body.replaceChildren(el('p','cfh-note-options-hint','Enter the six-digit code sent to your registered email.'));
    const resend=button('Resend code',()=>{if(Date.now()<nextSend){toast('Wait a minute before requesting another code.');return;}body.replaceChildren(send,error);void request();});
    recoveryCodeField(body,'Email verification code',async(code,valid)=>{const {data,error:otpError}=await ctx.client.auth.verifyOtp({email,token:code,type:'email'});if(otpError||data.user?.id!==ctx.owner)throw Error('Incorrect or expired code.');if(!valid()||!ctx.active())throw Error('Recovery closed.');await ctx.user();if(valid()&&ctx.active())await done();},[resend]);
   }catch(e){if(ctx.active()&&body.contains(send))error.textContent=e.message||'Could not send code.';}finally{send.disabled=false;}
@@ -859,7 +859,7 @@ async function showAuthenticatorSetup(){
    if(!ctx.active()||!body.contains(marker))return;
    securityTitle(body,'Scan QR code');body.replaceChildren(el('p','','Scan this QR code in Twilio Authy Authenticator.'));
    const image=el('img','cfh-authenticator-qr');image.alt='Authenticator setup QR code';image.src=data.totp.qr_code;body.append(image);
-   const manual=el('details'),summary=el('summary','','Enter setup key manually'),key=el('code','cfh-authenticator-key',data.totp.secret);manual.append(summary,key);body.append(manual);
+   const manual=el('details','cfh-authenticator-manual'),summary=el('summary','','Enter setup key manually'),key=el('code','cfh-authenticator-key',data.totp.secret);manual.append(summary,key);body.append(manual);
    const cancel=button('Cancel setup',async()=>{cancel.disabled=true;try{await ctx.user();const result=await ctx.client.auth.mfa.unenroll({factorId:data.id});if(result.error)throw result.error;if(ctx.active())showAuthenticatorSetup();}catch(e){toast(e.message||'Could not cancel setup.');cancel.disabled=false;}});
    recoveryCodeField(body,'Authenticator confirmation code',async(code,valid)=>{await verifyTotp(ctx,data.id,code);if(!valid()||!ctx.active())return;body.replaceChildren(el('p','','Authenticator successfully enabled.'),button('Back to Notes settings',settings));},[cancel]);
   })));
@@ -1079,7 +1079,16 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 #cfhNotesMorePanel .cfh-note-options-primary{background:#00e5ad;color:#1b1844;font-weight:600}
 .cfh-note-options-hint{font:13px/1.5 Arial,sans-serif;color:#514a65}
 .cfh-note-options-error{font-size:13px;color:#a3273d}
-.cfh-authenticator-qr{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;margin:8px auto;background:#fff;padding:8px;box-sizing:border-box}
+.cfh-authenticator-qr{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;margin:0 auto;background:#fff;padding:8px;box-sizing:border-box}
+.cfh-recovery-controls{display:grid;gap:8px;min-width:0}
+#cfhNotesUtility .cfh-recovery-code,#cfhNotesMorePanel .cfh-recovery-code{display:block;width:100%;max-width:none;min-width:0;box-sizing:border-box;text-align:center;margin:0;font-variant-numeric:tabular-nums;letter-spacing:3px}
+#cfhNotesUtility .cfh-recovery-controls>button,#cfhNotesMorePanel .cfh-recovery-controls>button{width:100%;margin:0}
+#cfhNotesUtility:has(.cfh-recovery-controls) #cfhNotesUtilityBody{display:grid;gap:8px;min-height:0;height:auto;align-content:start}
+#cfhNotesUtility:has(.cfh-recovery-controls) #cfhNotesUtilityBody>p,#cfhNotesMorePanel:has(.cfh-recovery-controls) .cfh-note-options-body>p{margin:0}
+#cfhNotesUtility:has(.cfh-recovery-controls) #cfhNotesUtilityClose{margin:8px 0 0;width:100%}
+#cfhNotesUtility .cfh-recovery-controls .cfh-note-options-error,#cfhNotesMorePanel .cfh-recovery-controls .cfh-note-options-error{margin:0}
+.cfh-authenticator-manual{margin:0 0 4px}
+#cfhNotesMorePanel:has(.cfh-recovery-controls) .cfh-note-options-body{gap:8px}
 .cfh-authenticator-key{display:block;overflow-wrap:anywhere;margin:8px 0;user-select:all}
 #cfhNotesMorePanel[data-security-page=true] .cfh-note-options-error:empty,#cfhNotesUtility .cfh-note-options-error:empty{display:none}
 #cfhNotesMorePanel[data-security-page=true] .cfh-security-form{gap:6px}

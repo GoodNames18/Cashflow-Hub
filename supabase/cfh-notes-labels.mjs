@@ -40,6 +40,7 @@ export function createDeleteConfirmation(host,{permanent=false,labelName=null,co
 export function installOptionsGestures(sheet,{back,dismiss,canGoBack,canSwipeFromFields=()=>false}){
  let start=null,ignoreUntil=0;
  sheet.addEventListener('touchstart',e=>{
+  if(e.target.closest('.cfh-pattern-wrap')){start=null;return;}
   const field=!!e.target.closest('input:not([type="checkbox"]),textarea,select');
   if(e.touches.length!==1||(field&&!canSwipeFromFields())){start=null;return;}
   const touch=e.touches[0],bounds=sheet.getBoundingClientRect();start={x:touch.clientX,y:touch.clientY,top:touch.clientY<bounds.top+80,atTop:sheet.scrollTop<=0,field};
@@ -53,5 +54,5 @@ export function installOptionsGestures(sheet,{back,dismiss,canGoBack,canSwipeFro
  },{passive:false});
  sheet.addEventListener('touchcancel',()=>{start=null;});
  sheet.addEventListener('click',e=>{if(Date.now()<ignoreUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
- sheet.addEventListener('wheel',e=>{if(e.deltaY< -45&&sheet.scrollTop<=0&&!e.target.closest('input,textarea,select'))dismiss();},{passive:true});
+ sheet.addEventListener('wheel',e=>{if(e.deltaY< -45&&sheet.scrollTop<=0&&!e.target.closest('input,textarea,select,.cfh-pattern-wrap'))dismiss();},{passive:true});
 }
