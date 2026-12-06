@@ -568,18 +568,27 @@ formatStyle.textContent=`
  #cfhNotesAudioAttachments font[size="3"]{font-size:1em}
 `;
 document.head.append(formatStyle);
-// Capture the user action before checklist rerender/reordering removes its input.
+// Spring animation survives checklist rerender/reordering without delaying the save.
 document.addEventListener('change',event=>{
  const target=event.target;
- if(!(target instanceof HTMLInputElement)||target.type!=='checkbox'||!target.checked||target.disabled||!target.closest('.cfh-note-check-row,.cfh-note-inline-check,.cfh-note-color-check'))return;
- if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(!(target instanceof HTMLInputElement)||target.type!=='checkbox'||target.disabled||!target.closest('.cfh-note-check-row,.cfh-note-inline-check,.cfh-note-color-check'))return;
+ if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||typeof target.animate!=='function')return;
  const rect=target.getBoundingClientRect();if(!rect.width||!rect.height)return;
- const ripple=el('span','cfh-note-check-ripple');
- ripple.setAttribute('aria-hidden','true');
- Object.assign(ripple.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',borderRadius:getComputedStyle(target).borderRadius,pointerEvents:'none',boxSizing:'border-box',border:'3px solid #00F8B9',zIndex:'2147483647'});
- document.body.append(ripple);
- const animation=ripple.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.85)',opacity:0}],{duration:450,easing:'ease-out'});
- animation.onfinish=animation.oncancel=()=>ripple.remove();
+ const checked=target.checked,style=getComputedStyle(target),after=getComputedStyle(target,'::after');
+ const frame=checked?[{transform:'scale(.8)',offset:0},{transform:'scale(1.23)',offset:.45},{transform:'scale(.93)',offset:.75},{transform:'scale(1)',offset:1}]:[{transform:'scale(1)'},{transform:'scale(.85)',offset:.45},{transform:'scale(1)'}];
+ const duration=checked?350:220;
+ const ghost=el('span','cfh-note-check-spring');
+ ghost.setAttribute('aria-hidden','true');
+ Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',borderRadius:style.borderRadius,pointerEvents:'none',boxSizing:'border-box',border:style.border,background:style.backgroundColor,color:style.color,zIndex:'2147483647',display:'grid',placeItems:'center'});
+ if(checked){
+  const mark=el('span');Object.assign(mark.style,{width:'30%',height:'55%',boxSizing:'border-box',border:'solid '+(after.borderRightColor||style.color),borderWidth:'0 2px 2px 0',transform:'translateY(-1px) rotate(45deg)'});ghost.append(mark);
+ }
+ queueMicrotask(()=>{
+  if(target.isConnected&&target.getBoundingClientRect().width){target.animate(frame,{duration,easing:'ease'});return;}
+  document.body.append(ghost);
+  const animation=ghost.animate(frame,{duration,easing:'ease'});
+  animation.onfinish=animation.oncancel=()=>ghost.remove();
+ });
 },true);
 function popupNoteColor(){
  const box=$('cfhNotesEditorBox');
