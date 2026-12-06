@@ -97,18 +97,27 @@ export function createNoteFlow(host,{changed}){
   }
  }
  function insertSmartTotal(){
-  const s=selection(),r=s?.rangeCount?s.getRangeAt(0):null;if(!inside(r)||!r.collapsed)return;
-  const node=r.startContainer;if(node.nodeType!==3||node.data[r.startOffset-1]!=='=')return;
+  const s=selection(),r=s?.rangeCount?s.getRangeAt(0):null;if(!inside(r)||!r.collapsed)return false;
   const anchors=[];const text=readNoteContent(host,(n,offset)=>anchors.push({node:n,offset})).map(p=>p.text??'').join('');
-  const anchor=anchors.find(a=>a.node===node);if(!anchor)return;
-  const end=anchor.offset+r.startOffset;if(text.slice(text.lastIndexOf('\n',end-2)+1,end).trim()!=='='||!/^\s*(?:\n|$)/.test(text.slice(end)))return;
-  const amounts=collectSmartAmounts(text.slice(0,end-1));if(!amounts.length)return;
-  const model={amounts:amounts.map(raw=>({raw,excluded:false})),operators:amounts.slice(1).map(()=>'+')};
-  const atom=smartAtom(model);const replace=document.createRange();replace.setStart(node,r.startOffset-1);replace.setEnd(node,r.startOffset);replace.deleteContents();replace.insertNode(atom);
-  const tail=document.createTextNode('\u200b');atom.after(tail);caretAfter(tail);
+  // Android IMEs can report null input data and leave the caret on a paragraph
+  // element rather than inside the text node containing the newly typed equals.
+  for(const {node,offset} of anchors.reverse()){
+   for(let pos=node.data.lastIndexOf('=');pos>=0;pos=pos===0?-1:node.data.lastIndexOf('=',pos-1)){
+    const end=offset+pos+1,start=text.lastIndexOf('\n',end-2)+1;
+    if(!/^[ \t\u200b]*=$/.test(text.slice(start,end))||!/^[ \t\u200b]*(?:\n|$)/.test(text.slice(end)))continue;
+    if(r.comparePoint(node,pos+1)>0)continue;
+    const gap=document.createRange();gap.setStart(node,pos+1);gap.setEnd(r.startContainer,r.startOffset);
+    if(!/^[ \t\u200b]*$/.test(gap.toString())||gap.cloneContents().querySelector('br,div,p,li,[data-smart-total]'))continue;
+    const amounts=collectSmartAmounts(text.slice(0,start));if(!amounts.length)return false;
+    const model={amounts:amounts.map(raw=>({raw,excluded:false})),operators:amounts.slice(1).map(()=>'+')};
+    const atom=smartAtom(model);const replace=document.createRange();replace.setStart(node,pos);replace.setEnd(r.startContainer,r.startOffset);replace.deleteContents();replace.insertNode(atom);
+    const tail=document.createTextNode('\u200b');atom.after(tail);caretAfter(tail);return true;
+   }
+  }
+  return false;
  }
- host.addEventListener('input',e=>{if(!e.isComposing&&!e.target.closest?.('[data-audio-id]')){if(e.data==='=')insertSmartTotal();changed();}});
- host.addEventListener('compositionend',()=>changed());
+ host.addEventListener('input',e=>{if(!e.isComposing&&!e.target.closest?.('[data-audio-id]')){if(!e.inputType||e.inputType.startsWith('insert'))insertSmartTotal();changed();}});
+ host.addEventListener('compositionend',()=>{insertSmartTotal();changed();});
  host.addEventListener('paste',e=>{
   e.preventDefault();const text=e.clipboardData?.getData('text/plain')||'';
   // insertText preserves the native keyboard's undo stack and caret.

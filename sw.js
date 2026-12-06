@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v222-inline-animation';
+const CACHE_NAME = 'cashflow-hub-v223-equals-ime';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
