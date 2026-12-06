@@ -98,7 +98,7 @@ export function displayNoteMath(text){
   const suffix=text.slice(result.offset);
   text=text.slice(0,result.offset)+' '+result.text+(/^[^\s]/.test(suffix)?' ':'')+suffix;
  }
- return text;
+ return displaySmartTotals(text);
 }
 
 // Evaluate checklist rows together so variables can be used by later rows.
@@ -108,3 +108,41 @@ export function checklistMathResults(items=[]){
  return byId;
 }
 export function displayMathResults(text,results=[]){for(const result of [...results].reverse()){const suffix=text.slice(result.offset);text=text.slice(0,result.offset)+' '+result.text+(/^[^\s]/.test(suffix)?' ':'')+suffix;}return text;}
+
+/** Generated totals are stored as readable text, with ~amount~ denoting an excluded operand. */
+export function collectSmartAmounts(text){
+ const values=[];
+ for(const line of String(text).split('\n')){
+  const cleaned=line.replace(/\[(?:\/?[a-z]+|\/?#[0-9a-f]{6})\]/gi,'').trim();
+  if(!cleaned||cleaned.includes('='))continue;
+  const match=cleaned.match(/^(?:[-•]\s+)?₱?\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+)(?=\s|$)/);
+  if(match&&Number.isFinite(Number(match[1].replaceAll(',',''))))values.push(match[1]);
+ }
+ return values;
+}
+export function parseSmartTotal(text){
+ const source=String(text).trim();
+ if(!source.startsWith('= '))return null;
+ const tokens=source.slice(2).trim().split(/\s+/);
+ if(!tokens.length||tokens.length%2===0)return null;
+ const amounts=[],operators=[];
+ for(let i=0;i<tokens.length;i++){
+  if(i%2){if(!['+','−','×','÷','-','*','/'].includes(tokens[i]))return null;operators.push(tokens[i]);continue;}
+  const token=tokens[i],excluded=token.startsWith('~')&&token.endsWith('~'),raw=excluded?token.slice(1,-1):token;
+  if(!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$|^[+-]?\.\d+$/.test(raw))return null;
+  amounts.push({raw,excluded});
+ }
+ return {amounts,operators};
+}
+export function serializeSmartTotal({amounts,operators}){
+ return '= '+amounts.map((item,i)=>(i?operators[i-1]+' ':'')+(item.excluded?'~'+item.raw+'~':item.raw)).join(' ');
+}
+export function smartTotal(model){
+ const expression=model.amounts.flatMap((item,i)=>item.excluded?[]:[{raw:item.raw,op:model.operators[i-1]}]).map((item,i)=>(i?item.op+' ':'')+item.raw).join(' ');
+ if(!expression)return '0';
+ const result=evaluate(expression,new Map());
+ return result?decimal.format(result.value===0?0:result.value):'Invalid';
+}
+export function displaySmartTotals(text){
+ return String(text).split('\n').map(line=>{const model=parseSmartTotal(line);return model?smartTotal(model)+' = '+model.amounts.map((item,i)=>(i?model.operators[i-1]+' ':'')+(item.excluded?'~'+item.raw+'~':item.raw)).join(' '):line;}).join('\n');
+}

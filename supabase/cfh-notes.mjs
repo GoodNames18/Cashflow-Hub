@@ -261,6 +261,7 @@ function updateColorPreview(){
     if(part.type==='text'){
      if(draft.kind==='list'&&!part.text.trim())continue;
      let start=0;
+     if(/^= /m.test(part.text)){section.append(makeNoteText({...part,text:displayNoteMath(part.text)}));continue;}
      for(const result of noteMathResults(part.text)){
       section.append(makeNoteText({...part,text:part.text.slice(start,result.offset)}));
       section.append(el('span','cfh-note-color-math',' '+result.text+' '));
@@ -568,27 +569,28 @@ formatStyle.textContent=`
  #cfhNotesAudioAttachments font[size="3"]{font-size:1em}
 `;
 document.head.append(formatStyle);
-// Spring animation survives checklist rerender/reordering without delaying the save.
+// Fixed-size center-out fill and an independent exterior ripple.
 document.addEventListener('change',event=>{
  const target=event.target;
  if(!(target instanceof HTMLInputElement)||target.type!=='checkbox'||target.disabled||!target.closest('.cfh-note-check-row,.cfh-note-inline-check,.cfh-note-color-check'))return;
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||typeof target.animate!=='function')return;
  const rect=target.getBoundingClientRect();if(!rect.width||!rect.height)return;
- const checked=target.checked,style=getComputedStyle(target),after=getComputedStyle(target,'::after');
- const frame=checked?[{transform:'scale(.8)',offset:0},{transform:'scale(1.23)',offset:.45},{transform:'scale(.93)',offset:.75},{transform:'scale(1)',offset:1}]:[{transform:'scale(1)'},{transform:'scale(.85)',offset:.45},{transform:'scale(1)'}];
- const duration=checked?350:220;
- const ghost=el('span','cfh-note-check-spring');
- ghost.setAttribute('aria-hidden','true');
- Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',borderRadius:style.borderRadius,pointerEvents:'none',boxSizing:'border-box',border:style.border,background:style.backgroundColor,color:style.color,zIndex:'2147483647',display:'grid',placeItems:'center'});
- if(checked){
-  const mark=el('span');Object.assign(mark.style,{width:'30%',height:'55%',boxSizing:'border-box',border:'solid '+(after.borderRightColor||style.color),borderWidth:'0 2px 2px 0',transform:'translateY(-1px) rotate(45deg)'});ghost.append(mark);
- }
- queueMicrotask(()=>{
-  if(target.isConnected&&target.getBoundingClientRect().width){target.animate(frame,{duration,easing:'ease'});return;}
-  document.body.append(ghost);
-  const animation=ghost.animate(frame,{duration,easing:'ease'});
-  animation.onfinish=animation.oncancel=()=>ghost.remove();
- });
+ const checked=target.checked,style=getComputedStyle(target),radius=style.borderRadius;
+ const node=el('span','cfh-note-check-fill');node.setAttribute('aria-hidden','true');
+ Object.assign(node.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',borderRadius:radius,pointerEvents:'none',boxSizing:'border-box',border:'1px solid '+(checked?'#00F8B9':style.borderColor),background:'transparent',zIndex:'2147483647',overflow:'hidden'});
+ const fill=el('span');Object.assign(fill.style,{position:'absolute',inset:'0',background:'#00F8B9',display:'grid',placeItems:'center'});
+ const mark=el('span');Object.assign(mark.style,{width:'30%',height:'55%',boxSizing:'border-box',border:'solid #1B1844',borderWidth:'0 2px 2px 0',transform:'translateY(-1px) rotate(45deg)'});fill.append(mark);node.append(fill);
+ // On surviving inputs the fill is rendered over the native checked background.
+ // On replaced inputs the fixed overlay finishes at the original touch location.
+ document.body.append(node);
+ const frames=checked?[{clipPath:'circle(0% at 50% 50%)'},{clipPath:'circle(75% at 50% 50%)'}]:[{clipPath:'circle(75% at 50% 50%)'},{clipPath:'circle(0% at 50% 50%)'}];
+ const animation=fill.animate(frames,{duration:checked?300:220,easing:'ease-out',fill:'forwards'});
+ mark.animate(checked?[{opacity:0},{opacity:0,offset:.45},{opacity:1}]:[{opacity:1},{opacity:0}],{duration:checked?300:180,fill:'forwards'});
+ let surface=target.parentElement,background='#fff';
+ while(surface){const paint=getComputedStyle(surface);if(paint.backgroundColor!=='rgba(0, 0, 0, 0)'&&paint.backgroundColor!=='transparent'){background=paint.backgroundColor;break;}surface=surface.parentElement;}
+ const cover=el('span');Object.assign(cover.style,{position:'absolute',inset:'0',background});node.prepend(cover);
+ animation.onfinish=animation.oncancel=()=>node.remove();
+ if(checked){const ripple=el('span');Object.assign(ripple.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',borderRadius:radius,pointerEvents:'none',boxSizing:'border-box',border:'3px solid #00F8B9',zIndex:'2147483646'});ripple.setAttribute('aria-hidden','true');document.body.append(ripple);const a=ripple.animate([{transform:'scale(1)',opacity:.9},{transform:'scale(1.85)',opacity:0}],{duration:450,easing:'ease-out'});a.onfinish=a.oncancel=()=>ripple.remove();}
 },true);
 function popupNoteColor(){
  const box=$('cfhNotesEditorBox');
@@ -1096,13 +1098,19 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 .cfh-note-color-check{display:flex;align-items:center;gap:10px;min-height:40px;white-space:normal}
 .cfh-note-color-check input{appearance:none;position:relative;box-sizing:border-box;flex:0 0 20px;width:20px;height:20px;margin:0;padding:0;border:1.6px solid #1B1844;border-radius:2px;background:transparent;cursor:pointer}.cfh-note-color-check input:checked{background:#00F8B9;border-color:#00F8B9}.cfh-note-color-check input:checked::after{content:'';position:absolute;left:5px;top:1px;width:6px;height:11px;border:solid #1B1844;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .cfh-note-color-check input.cfh-note-round-check{border-radius:50%;border:1px solid currentColor;background:transparent;color:inherit}
-.cfh-note-color-check input.cfh-note-round-check:checked{background:transparent;border-color:currentColor}
-.cfh-note-color-check input.cfh-note-round-check:checked::after{left:50%;top:50%;box-sizing:border-box;width:6px;height:11px;border-color:currentColor;transform:translate(-50%,-60%) rotate(45deg)}
+.cfh-note-color-check input.cfh-note-round-check:checked{background:#00F8B9;border-color:#00F8B9}
+.cfh-note-color-check input.cfh-note-round-check:checked::after{left:50%;top:50%;box-sizing:border-box;width:6px;height:11px;border-color:#1B1844;transform:translate(-50%,-60%) rotate(45deg)}
 .cfh-note-color-check .is-checked{text-decoration:line-through}
 .cfh-note-color-total{margin-left:auto;color:#087959;font-size:11px;text-align:right;flex-shrink:0}
 .cfh-note-color-math{color:#087959;font-weight:600}
+.cfh-smart-total{display:inline;white-space:normal;color:inherit}
+.cfh-smart-total strong{color:#087959}
+.cfh-smart-total .cfh-smart-token{font:inherit;color:inherit;background:transparent;border:0;border-radius:3px;padding:0 2px;margin:0;min-width:0;min-height:0;touch-action:none;user-select:none}
+.cfh-smart-total .cfh-smart-token.is-excluded{text-decoration:line-through;opacity:.5}
+.cfh-smart-total .cfh-smart-token:active{background:#00F8B955}
 .cfh-note-inline-check{display:flex;align-items:center;gap:8px;min-height:1lh;margin:0;padding:0}
 .cfh-note-inline-check input[type=checkbox]{appearance:none;flex:0 0 auto;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:inherit}
+.cfh-note-inline-check input[type=checkbox]:checked{background:#00F8B9;border-color:#00F8B9;color:#1B1844}
 .cfh-note-inline-check input[type=checkbox]:checked::after{content:'';box-sizing:border-box;width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg);justify-self:center;align-self:center}
 .cfh-note-inline-check input[type=text]{flex:1;min-width:0;height:1lh;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit}
 .cfh-note-inline-check input:checked + input{text-decoration:line-through}

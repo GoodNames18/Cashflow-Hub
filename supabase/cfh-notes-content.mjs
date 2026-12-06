@@ -69,6 +69,7 @@ export function readNoteContent(host,onText){
   if(node.nodeType===3){text(node.nodeValue,node,format);return;}
   if(node.nodeType!==1)return;
   if(node.hasAttribute?.('data-note-math-result'))return;
+  if(node.hasAttribute?.('data-smart-total')){text(node.dataset.smartTotal,null,format);return;}
   if(node.dataset?.noteInlineCheck!==undefined){
    out.push({type:'check',text:node.querySelector('input[type=text]').value,checked:node.querySelector('input[type=checkbox]').checked});
    if(onText){out.push({type:'text',text:'\n'});offset++;}

@@ -1,4 +1,4 @@
-import {noteMathResults} from './cfh-notes-math.mjs';
+import {noteMathResults,collectSmartAmounts,parseSmartTotal,serializeSmartTotal,smartTotal} from './cfh-notes-math.mjs';
 import {normalizeNoteContent,readNoteContent} from './cfh-notes-content.mjs';
 
 export function createNoteFlow(host,{changed}){
@@ -62,7 +62,52 @@ export function createNoteFlow(host,{changed}){
   });
   atom.addEventListener('dragstart',e=>e.preventDefault());
  }
- host.addEventListener('input',e=>{if(!e.isComposing&&!e.target.closest?.('[data-audio-id]'))changed();});
+
+ function smartAtom(model){
+  const atom=document.createElement('span');atom.className='cfh-smart-total';atom.contentEditable='false';
+  const ops=['+','−','×','÷'];
+  const paint=()=>{
+   atom.dataset.smartTotal=serializeSmartTotal(model);atom.replaceChildren();
+   const result=document.createElement('strong');result.textContent=smartTotal(model)+' = ';atom.append(result);
+   const control=(label,description,action,slide)=>{
+    const b=document.createElement('button');b.type='button';b.className='cfh-smart-token';b.textContent=label;b.setAttribute('aria-label',description);
+    let hold=null;
+    b.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);hold={y:e.clientY,start:Date.now(),index:slide?.index??0};});
+    b.addEventListener('pointermove',e=>{if(!hold||!slide)return;const delta=Math.round((hold.y-e.clientY)/24);const index=Math.max(0,Math.min(3,hold.index+delta));hold.selected=index;b.textContent=ops[index];});
+    b.addEventListener('pointerup',e=>{if(!hold)return;e.preventDefault();const h=hold;hold=null;if(slide&&h.selected!==undefined&&h.selected!==h.index)action(ops[h.selected]);else if(Date.now()-h.start>=350)action(slide?ops[(h.index+1)%4]:undefined);else b.textContent=label;});
+    b.addEventListener('pointercancel',()=>{hold=null;b.textContent=label;});
+    b.addEventListener('contextmenu',e=>e.preventDefault());
+    b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '||slide&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();action(slide?ops[(slide.index+(e.key==='ArrowDown'?3:1))%4]:undefined);}});
+    return b;
+   };
+   model.amounts.forEach((item,i)=>{
+    if(i){const op=model.operators[i-1];const index=Math.max(0,ops.indexOf(op));atom.append(document.createTextNode(' '),control(op,'Hold and slide to change operator '+i,v=>{model.operators[i-1]=v;paint();changed();},{index}),document.createTextNode(' '));}
+    const amount=control(item.raw,(item.excluded?'Include ':'Exclude ')+item.raw,()=>{item.excluded=!item.excluded;paint();changed();});
+    amount.classList.toggle('is-excluded',item.excluded);atom.append(amount);
+   });
+  };paint();return atom;
+ }
+ function restoreSmartAtoms(){
+  const anchors=[];const text=readNoteContent(host,(node,offset)=>anchors.push({node,offset})).map(p=>p.text??'').join('');
+  for(const match of [...text.matchAll(/^= [^\n]+$/gm)].reverse()){
+   const model=parseSmartTotal(match[0]);if(!model)continue;
+   const a=anchors.find(a=>a.offset<=match.index&&a.offset+a.node.length>=match.index+match[0].length);
+   if(!a)continue;
+   const range=document.createRange();range.setStart(a.node,match.index-a.offset);range.setEnd(a.node,match.index-a.offset+match[0].length);range.deleteContents();range.insertNode(smartAtom(model));
+  }
+ }
+ function insertSmartTotal(){
+  const s=selection(),r=s?.rangeCount?s.getRangeAt(0):null;if(!inside(r)||!r.collapsed)return;
+  const node=r.startContainer;if(node.nodeType!==3||node.data[r.startOffset-1]!=='=')return;
+  const anchors=[];const text=readNoteContent(host,(n,offset)=>anchors.push({node:n,offset})).map(p=>p.text??'').join('');
+  const anchor=anchors.find(a=>a.node===node);if(!anchor)return;
+  const end=anchor.offset+r.startOffset;if(text.slice(text.lastIndexOf('\n',end-2)+1,end).trim()!=='='||!/^\s*(?:\n|$)/.test(text.slice(end)))return;
+  const amounts=collectSmartAmounts(text.slice(0,end-1));if(!amounts.length)return;
+  const model={amounts:amounts.map(raw=>({raw,excluded:false})),operators:amounts.slice(1).map(()=>'+')};
+  const atom=smartAtom(model);const replace=document.createRange();replace.setStart(node,r.startOffset-1);replace.setEnd(node,r.startOffset);replace.deleteContents();replace.insertNode(atom);
+  const tail=document.createTextNode('\u200b');atom.after(tail);caretAfter(tail);
+ }
+ host.addEventListener('input',e=>{if(!e.isComposing&&!e.target.closest?.('[data-audio-id]')){if(e.data==='=')insertSmartTotal();changed();}});
  host.addEventListener('compositionend',()=>changed());
  host.addEventListener('paste',e=>{
   e.preventDefault();const text=e.clipboardData?.getData('text/plain')||'';
@@ -82,6 +127,7 @@ export function createNoteFlow(host,{changed}){
   let adjacent=node.nodeType===3?(backwards&&/^\u200b*$/.test(node.data.slice(0,offset))?node.previousSibling:!backwards&&offset===node.length?node.nextSibling:null):node.childNodes[backwards?offset-1:offset];
   while(backwards&&adjacent?.nodeType===Node.TEXT_NODE&&/^\u200b*$/.test(adjacent.data))adjacent=adjacent.previousSibling;
   if(adjacent?.dataset?.audioId)e.preventDefault();
+  if(adjacent?.hasAttribute?.('data-smart-total')){e.preventDefault();adjacent.remove();changed();return;}
   if(backwards&&adjacent?.hasAttribute?.('data-note-math-result')){
    const expression=adjacent.previousSibling;
    if(expression?.nodeType!==Node.TEXT_NODE||!expression.data.endsWith('='))return;
@@ -97,6 +143,7 @@ export function createNoteFlow(host,{changed}){
  return {
   bindAudio,cancelMove,
   renderMath(){
+   restoreSmartAtoms();
    const stale=new Set(host.querySelectorAll('[data-note-math-result]'));
    const anchors=[];
    const text=readNoteContent(host,(node,offset)=>anchors.push({node,offset})).map(part=>part.text??'').join('');
