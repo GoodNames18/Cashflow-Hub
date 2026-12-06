@@ -1103,9 +1103,9 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 .cfh-note-color-check .is-checked{text-decoration:line-through}
 .cfh-note-color-total{margin-left:auto;color:#087959;font-size:11px;text-align:right;flex-shrink:0}
 .cfh-note-color-math{color:#087959;font-weight:600}
-.cfh-smart-total{display:inline;white-space:normal;color:inherit}
+.cfh-smart-total{display:inline;white-space:normal;color:inherit;user-select:none;-webkit-user-select:none;touch-action:none}
 .cfh-smart-total strong{color:#087959}
-.cfh-smart-total button.cfh-smart-token{display:inline-block!important;width:auto!important;height:auto!important;max-width:none;vertical-align:baseline;line-height:inherit;font:inherit;color:inherit;background:transparent;border:0;border-radius:3px;padding:0 2px;margin:0;min-width:0;min-height:0;touch-action:none;user-select:none}
+.cfh-smart-total button.cfh-smart-token{display:inline-block!important;width:auto!important;height:auto!important;max-width:none;vertical-align:baseline;line-height:inherit;font:inherit;color:inherit;background:transparent;border:0;border-radius:3px;padding:0 2px;margin:0;min-width:0;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .cfh-smart-total .cfh-smart-token.is-excluded{text-decoration:line-through;opacity:.5}
 .cfh-smart-total .cfh-smart-token:active{background:#00F8B955}
 .cfh-note-inline-check{display:flex;align-items:center;gap:8px;min-height:1lh;margin:0;padding:0}

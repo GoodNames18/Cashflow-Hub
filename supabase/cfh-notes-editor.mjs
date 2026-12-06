@@ -66,27 +66,63 @@ export function createNoteFlow(host,{changed}){
  function smartAtom(model){
   const atom=document.createElement('span');atom.className='cfh-smart-total';atom.contentEditable='false';
   const ops=['+','−','×','÷'];
+  for(const type of ['pointerdown','touchstart','click'])atom.addEventListener(type,e=>{if(e.target.closest('.cfh-smart-token'))return;e.preventDefault();e.stopPropagation();if(document.activeElement===host)host.blur();},{passive:false});
+  const result=document.createElement('strong');atom.append(result);
+  const controls=[];
   const paint=()=>{
-   atom.dataset.smartTotal=serializeSmartTotal(model);atom.replaceChildren();
-   const result=document.createElement('strong');result.textContent=smartTotal(model)+' = ';atom.append(result);
-   const control=(label,description,action,slide)=>{
-    const b=document.createElement('button');b.type='button';b.className='cfh-smart-token';b.textContent=label;b.setAttribute('aria-label',description);
-    let hold=null;
-    b.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);hold={y:e.clientY,start:Date.now(),index:slide?.index??0};});
-    b.addEventListener('pointermove',e=>{if(!hold||!slide)return;const delta=Math.round((hold.y-e.clientY)/24);const index=Math.max(0,Math.min(3,hold.index+delta));hold.selected=index;b.textContent=ops[index];});
-    b.addEventListener('pointerup',e=>{if(!hold)return;e.preventDefault();const h=hold;hold=null;if(slide&&h.selected!==undefined&&h.selected!==h.index)action(ops[h.selected]);else if(Date.now()-h.start>=350)action(slide?ops[(h.index+1)%4]:undefined);else b.textContent=label;});
-    b.addEventListener('pointercancel',()=>{hold=null;b.textContent=label;});
-    b.addEventListener('contextmenu',e=>e.preventDefault());
-    b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '||slide&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();action(slide?ops[(slide.index+(e.key==='ArrowDown'?3:1))%4]:undefined);}});
-    return b;
+   atom.dataset.smartTotal=serializeSmartTotal(model);
+   result.textContent=smartTotal(model)+' = ';
+   for(const {b,item,index} of controls){
+    if(item){b.textContent=item.raw;b.classList.toggle('is-excluded',item.excluded);b.setAttribute('aria-pressed',String(item.excluded));b.setAttribute('aria-label',(item.excluded?'Include ':'Exclude ')+item.raw);}
+    else{b.textContent=model.operators[index];b.setAttribute('aria-label','Hold and slide to change '+model.operators[index]);}
+   }
+  };
+  const control=(item,index)=>{
+   const b=document.createElement('button');b.type='button';b.className='cfh-smart-token';controls.push({b,item,index});
+   let gesture=null,lastHandled=0;
+   const opIndex=()=>Math.max(0,ops.indexOf(model.operators[index]));
+   const commit=value=>{if(item)item.excluded=!item.excluded;else model.operators[index]=value;paint();changed();};
+   const start=(y,id)=>{
+    if(gesture)return;
+    gesture={y,id,start:Date.now(),index:opIndex(),selected:opIndex()};
+    // Focus a non-editable button instead of the containing note editor.
+    if(document.activeElement===host)host.blur();
+    b.focus({preventScroll:true});
+    const selection=window.getSelection?.();if(selection?.anchorNode&&host.contains(selection.anchorNode))selection.removeAllRanges();
    };
-   model.amounts.forEach((item,i)=>{
-    if(i){const op=model.operators[i-1];const index=Math.max(0,ops.indexOf(op));atom.append(document.createTextNode(' '),control(op,'Hold and slide to change operator '+i,v=>{model.operators[i-1]=v;paint();changed();},{index}),document.createTextNode(' '));}
-    const amount=control(item.raw,(item.excluded?'Include ':'Exclude ')+item.raw,()=>{item.excluded=!item.excluded;paint();changed();});
-    amount.classList.toggle('is-excluded',item.excluded);atom.append(amount);
-   });
-  };paint();return atom;
+   const move=y=>{if(!gesture||item)return;const delta=Math.round((gesture.y-y)/24);gesture.selected=Math.max(0,Math.min(3,gesture.index+delta));b.textContent=ops[gesture.selected];};
+   const finish=(y,cancel=false)=>{
+    if(!gesture)return;
+    if(!cancel)move(y);
+    const g=gesture;gesture=null;lastHandled=Date.now();
+    if(cancel){paint();return;}
+    if(item){if(Math.abs(y-g.y)<18)commit();}
+    else if(g.selected!==g.index)commit(ops[g.selected]);
+    else if(Date.now()-g.start>=350)commit(ops[(g.index+1)%4]);
+    else commit(ops[(g.index+1)%4]);
+   };
+   // Handle physical touch directly: Android WebView may cancel pointer events
+   // in a contenteditable host while its text selection machinery is active.
+   b.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;e.preventDefault();e.stopPropagation();const t=e.changedTouches[0];start(t.clientY,t.identifier);},{passive:false});
+   b.addEventListener('touchmove',e=>{const t=[...e.changedTouches].find(t=>t.identifier===gesture?.id);if(t){e.preventDefault();e.stopPropagation();move(t.clientY);}},{passive:false});
+   b.addEventListener('touchend',e=>{const t=[...e.changedTouches].find(t=>t.identifier===gesture?.id);if(t){e.preventDefault();e.stopPropagation();finish(t.clientY);}},{passive:false});
+   b.addEventListener('touchcancel',()=>finish(0,true));
+   b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(e.pointerType==='touch'||e.button!==0)return;start(e.clientY,e.pointerId);b.setPointerCapture?.(e.pointerId);});
+   b.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'&&gesture?.id===e.pointerId)move(e.clientY);});
+   b.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&gesture?.id===e.pointerId){e.preventDefault();e.stopPropagation();finish(e.clientY);}});
+   b.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'&&gesture?.id===e.pointerId)finish(0,true);});
+   b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(Date.now()-lastHandled<700)return;if(item)commit();else commit(ops[(opIndex()+1)%4]);});
+   b.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();});
+   b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '||!item&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();e.stopPropagation();commit(item?undefined:ops[(opIndex()+(e.key==='ArrowDown'?3:1))%4]);lastHandled=Date.now();}});
+   return b;
+  };
+  model.amounts.forEach((item,i)=>{
+   if(i)atom.append(document.createTextNode(' '),control(null,i-1),document.createTextNode(' '));
+   atom.append(control(item,i));
+  });
+  paint();return atom;
  }
+
  function restoreSmartAtoms(){
   const anchors=[];const text=readNoteContent(host,(node,offset)=>anchors.push({node,offset})).map(p=>p.text??'').join('');
   for(const match of [...text.matchAll(/^= [^\n]+$/gm)].reverse()){
