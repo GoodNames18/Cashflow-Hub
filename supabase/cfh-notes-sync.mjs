@@ -15,7 +15,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
    .map(([id,payload])=>[id,{payload,removed:[],seed:true}]));
   state={notes,prefs,pending};
  }
- let client,owner,busy=false,again=false,timer,lastStatus='Sync pending';
+ let client,owner,busy=false,again=false,timer,firstQueued=0,retryTimer,retryDelay=1000,realtimeReady=false,lastStatus='Sync pending';
  function report(value){lastStatus=value;status(value);}
  const uploaded=new Set();
  const bucket=()=>client.storage.from('cfh-note-media');
@@ -24,9 +24,20 @@ export function createNotesSync(key,{changed,status,localMedia}){
   localStorage.setItem(cache,JSON.stringify(next));
   state=next;
  }
- function schedule(){
+ function schedule(immediate=false){
+  if(!client||!navigator.onLine)return;
   clearTimeout(timer);
-  timer=setTimeout(()=>void sync(),350);
+  const now=Date.now();
+  if(!firstQueued)firstQueued=now;
+  timer=setTimeout(()=>{firstQueued=0;void sync();},immediate?0:Math.min(150,Math.max(0,750-(now-firstQueued))));
+ }
+ function retry(){
+  if(retryTimer||!navigator.onLine||document.hidden)return;
+  retryTimer=setTimeout(()=>{retryTimer=null;schedule(true);},retryDelay);
+  retryDelay=Math.min(retryDelay*2,60000);
+ }
+ function wake(){
+  clearTimeout(retryTimer);retryTimer=null;retryDelay=1000;schedule(true);
  }
  const originals=load(key,[]);
  function repairNotes(notes){
@@ -58,6 +69,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
  async function sync(){
   if(!client||!navigator.onLine){report('Sync pending');return;}
   if(busy){again=true;return;}
+  clearTimeout(retryTimer);retryTimer=null;
   busy=true;report('Syncing…');
   try{
    const table=()=>client.from('cfh_notes');
@@ -106,9 +118,10 @@ export function createNotesSync(key,{changed,status,localMedia}){
    commit({notes:repaired,prefs,pending});
    report(Object.keys(pending).length||!navigator.onLine?'Sync pending':'Synced');
    if(updated)changed();
+   if(Object.keys(pending).length)retry();else retryDelay=1000;
   }catch(error){
    console.warn('Notes sync:',error.message);
-   report('Sync pending');
+   report('Sync pending');retry();
   }finally{
    busy=false;
    if(again){again=false;schedule();}
@@ -134,13 +147,19 @@ export function createNotesSync(key,{changed,status,localMedia}){
    if(client)return;
    client=connection;owner=id;
    client.channel('cfh-notes:'+owner).on('postgres_changes',
-    {event:'*',schema:'public',table:'cfh_notes',filter:'owner_id=eq.'+owner},schedule)
-    .subscribe(result=>{if(result==='SUBSCRIBED')schedule();});
-   window.addEventListener('online',schedule);
-   window.addEventListener('offline',()=>report('Sync pending'));
-   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule();});
-   setInterval(()=>{if(!document.hidden)schedule();},30000);
-   schedule();
+    {event:'*',schema:'public',table:'cfh_notes',filter:'owner_id=eq.'+owner},()=>schedule())
+    .subscribe(result=>{realtimeReady=result==='SUBSCRIBED';if(realtimeReady)wake();});
+   window.addEventListener('online',wake);
+   window.addEventListener('offline',()=>{clearTimeout(timer);firstQueued=0;clearTimeout(retryTimer);retryTimer=null;report('Sync pending');});
+   document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)wake();
+    else{clearTimeout(retryTimer);retryTimer=null;if(Object.keys(state.pending).length)schedule(true);}
+   });
+   window.addEventListener('pagehide',()=>{if(Object.keys(state.pending).length&&navigator.onLine)void sync();});
+   // Realtime is the primary signal; avoid idle network polling in the background.
+   setInterval(()=>{if(!document.hidden&&(!realtimeReady||Object.keys(state.pending).length))schedule();},60000);
+   setInterval(()=>{if(!document.hidden&&realtimeReady)schedule();},300000);
+   wake();
   }
  };
 }

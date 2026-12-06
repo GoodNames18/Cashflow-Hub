@@ -271,7 +271,7 @@ function updateColorPreview(){
      if(part.itemId&&!part.divider&&!part.text.trim())continue;
      if(part.divider){section.append(el('hr'));continue;}
      const line=el('div','cfh-note-color-check'),check=el('input'),label=el('span','',part.itemId?displayMathResults(part.text,calculations.get(part.itemId)):displayNoteMath(part.text));
-     check.type='checkbox';check.checked=part.checked;check.disabled=!!draft.deletedAt;check.setAttribute('aria-label','Complete '+part.text);
+     check.type='checkbox';if(draft.kind==='text')check.classList.add('cfh-note-round-check');check.checked=part.checked;check.disabled=!!draft.deletedAt;check.setAttribute('aria-label','Complete '+part.text);
      label.classList.toggle('is-checked',part.checked);applyNoteFormat(label,part.format);
      check.onchange=()=>{
       if(part.itemId){
@@ -1073,12 +1073,15 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 .cfh-note-color-section font[size="5"]{font-size:1.3em;font-weight:700}
 .cfh-note-color-check{display:flex;align-items:center;gap:10px;min-height:40px;white-space:normal}
 .cfh-note-color-check input{appearance:none;position:relative;box-sizing:border-box;flex:0 0 20px;width:20px;height:20px;margin:0;padding:0;border:1.6px solid #1B1844;border-radius:2px;background:transparent;cursor:pointer}.cfh-note-color-check input:checked{background:#00F8B9;border-color:#00F8B9}.cfh-note-color-check input:checked::after{content:'';position:absolute;left:5px;top:1px;width:6px;height:11px;border:solid #1B1844;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.cfh-note-color-check input.cfh-note-round-check{border-radius:50%;border:1px solid currentColor;background:transparent;color:inherit}
+.cfh-note-color-check input.cfh-note-round-check:checked{background:transparent;border-color:currentColor}
+.cfh-note-color-check input.cfh-note-round-check:checked::after{left:50%;top:50%;box-sizing:border-box;width:6px;height:11px;border-color:currentColor;transform:translate(-50%,-60%) rotate(45deg)}
 .cfh-note-color-check .is-checked{text-decoration:line-through}
 .cfh-note-color-total{margin-left:auto;color:#087959;font-size:11px;text-align:right;flex-shrink:0}
 .cfh-note-color-math{color:#087959;font-weight:600}
 .cfh-note-inline-check{display:flex;align-items:center;gap:8px;min-height:1lh;margin:0;padding:0}
 .cfh-note-inline-check input[type=checkbox]{appearance:none;flex:0 0 auto;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:inherit}
-.cfh-note-inline-check input[type=checkbox]:checked::after{content:'✓';font-weight:700}
+.cfh-note-inline-check input[type=checkbox]:checked::after{content:'';box-sizing:border-box;width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg);justify-self:center;align-self:center}
 .cfh-note-inline-check input[type=text]{flex:1;min-width:0;height:1lh;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit}
 .cfh-note-inline-check input:checked + input{text-decoration:line-through}
 #cfhNotesMorePanel button[role=switch]:hover{background:transparent}
