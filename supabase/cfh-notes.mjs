@@ -27,10 +27,8 @@ function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className
 function button(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;}
 let notesClient,notesOwner;
 const sharedLockMarker='shared-v1',unlockPermit=Symbol('verified note');
-const globalNotePrefs=()=>{const prefs=notesSync.pref('display')||{};return {showRightTotal:prefs.showRightTotal===true};};
-function applyGlobalNotePrefs(){if(draft)Object.assign(draft,globalNotePrefs());}
 const notesSync=createNotesSync(KEY,{
- changed:()=>{if($('cfhNotesEditor').hidden)render();else if(draft){const prefs=globalNotePrefs();if(draft.showRightTotal!==prefs.showRightTotal){applyGlobalNotePrefs();checklist.repaint();updateColorPreview();}}},
+ changed:()=>{if($('cfhNotesEditor').hidden)render();},
  status:text=>{$('cfhNotesEditorStatus').textContent=text;},
  localMedia:id=>mediaOp('readonly',id)
 });
@@ -140,8 +138,37 @@ function editLabels(create=false){
   remove:id=>{const current=labels();if(!current.some(l=>l.id===id))return false;const previous=read();if(!write(removeLabel(previous,id)))return false;if(!saveLabels(current.filter(l=>l.id!==id))){write(previous);return false;}if(filter==='label:'+id)filter='all';render();toast('Label deleted. Notes kept.');return true;}
  });
 }
-function settings(){const host=utility('Notes settings');host.append(el('p','','Notes and attachments sync across Cashflow Hub devices signed into the same account.'));host.append(el('p','','Reminder dates appear in the app. Notes notification delivery is not enabled yet.'));for(const [key,label] of [['showRightTotal','Show totals on the right']]){const control=button(label,()=>{notesSync.savePref('display',{...globalNotePrefs(),[key]:!globalNotePrefs()[key]});control.setAttribute('aria-checked',String(!!globalNotePrefs()[key]));applyGlobalNotePrefs();if(draft){checklist.repaint();updateColorPreview();}});control.setAttribute('role','switch');control.setAttribute('aria-checked',String(!!globalNotePrefs()[key]));host.append(control);}host.append(button('Authenticator setup',()=>showAuthenticatorSetup()));host.append(button('Switch list / grid',()=>{view=view==='grid'?'list':'grid';prefs();render();toast(view==='grid'?'Grid view':'List view');}));}
-function help(){const host=utility('Notes help');for(const t of ['Use the note button to create text, a checklist, an image attachment, a drawing or an audio attachment.','Notes save as you type. Pin important notes, choose a color, assign a label or set a reminder date.','Archived notes are kept separately. Deleted notes stay in Deleted until you restore or permanently delete them.','To report a problem, share the app version and a screenshot in your Cashflow Hub chat.'])host.append(el('p','',t));}
+function settings(){
+ const host=utility('Notes settings'),panel=el('div','cfh-notes-global-settings');
+ host.append(panel);
+ panel.append(el('h3','','Display'));
+ const layout=button('',()=>{view=view==='grid'?'list':'grid';prefs();render();refreshLayout();},'cfh-notes-settings-row');
+ const layoutLabel=el('span','','Notes layout'),layoutValue=el('strong');
+ layout.append(svg('gridView'),layoutLabel,layoutValue);
+ function refreshLayout(){layoutValue.textContent=view==='grid'?'Grid':'List';layout.setAttribute('aria-label','Notes layout: '+layoutValue.textContent+'. Switch layout');}
+ refreshLayout();panel.append(layout);
+ panel.append(el('h3','','Account recovery'));
+ const emailRow=el('div','cfh-notes-settings-row'),email=el('span','cfh-notes-settings-email','Checking registered email…');
+ emailRow.append(svg('lock'),el('span','','Recovery email'),email);panel.append(emailRow);
+ const ctx=recoveryContext(host);
+ ctx.user().then(user=>{if(ctx.active()&&panel.isConnected)email.textContent=user.email||'Not registered';}).catch(()=>{if(panel.isConnected)email.textContent='Unavailable offline';});
+ const auth=button('',()=>showAuthenticatorSetup(),'cfh-notes-settings-row');auth.append(svg('lock'),el('span','','Authenticator setup'),el('strong','','›'));panel.append(auth);
+ panel.append(el('p','cfh-notes-settings-hint','Passwords, section colors, totals and pinned-line protection are configured separately in each note.'));
+}
+function help(){
+ const host=utility('Help & feedback'),panel=el('div','cfh-notes-help-sections');host.append(panel);
+ const sections=[
+ ['Create and organize notes','Tap the note button to create text, a checklist, an image, a drawing or an audio attachment. Pin important notes, assign labels and use search to find notes.'],
+ ['Formatting and checklists','Use the formatting toolbar to style text. Use tick boxes to create a checklist, check off completed tasks and drag checklist items to reorder them.'],
+ ['Colors and screenshots','Choose a default note color from the palette. Enable Multi-color background in the note settings to display section color tags such as [Rose] and [/Rose]. Exported note screenshots include the note background.'],
+ ['Totals and pinned lines','Enable Show totals on the right in the individual note settings. Use [Pin] to mark a line and enable Lock pinned positions or Lock pinned text in that note to protect it.'],
+ ['PIN, pattern and recovery','Choose a six-digit PIN or a pattern separately for each note. If forgotten, use the recovery option for that note and verify your registered email or configured authenticator as prompted. Manage authenticator setup in Notes settings.'],
+ ['Sync and reminders','Notes save as you type and sync with devices signed into the same account. Attachments also sync. Reminder dates appear in the app; notification delivery is not enabled yet.'],
+ ['Archive and deleted notes','Archived notes are stored separately. Deleted notes remain in Deleted until you restore them or permanently delete them.'],
+ ['Report a problem','Share the app version, a description of the problem and a screenshot in your Cashflow Hub chat. Do not include passwords, verification codes or authenticator setup keys.']
+ ];
+ for(const [title,description] of sections){const details=el('details','cfh-notes-help-section');details.append(el('summary','',title),el('p','',description));panel.append(details);}
+}
 function reminderText(value){return formatReminderDate(value);}
 function render(){selectionMenu.close();cancelDrag();const host=$('cfhNotesList');if(!host)return;host.replaceChildren();const q=$('cfhNotesSearch').value.trim(),all=read(),positions=new Map(manualIds(all).map((id,i)=>[id,i])),matches=all.filter(n=>noteMatches(n,filter,q)).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(sort==='custom'?positions.get(a.id)-positions.get(b.id):compareNotes(a,b,sort)));syncSortChoices();host.classList.toggle('is-custom-order',sort==='custom');$('cfhNotesLayout').setAttribute('aria-label',view==='grid'?'Switch to list view':'Switch to grid view');$('cfhNotesLayout').setAttribute('aria-pressed',String(view==='list'));$('cfhNotesLayout').replaceChildren(svg(view==='grid'?'listView':'gridView'));
  selection.refresh(matches);
@@ -313,7 +340,7 @@ function scheduleSave(){
  saveTimer=setTimeout(flush,200);
  maxSaveTimer??=setTimeout(flush,1000);
 }
-function open(id,kind='text',verifiedLock=null){selection.clear();noteFind.close();if(draft&&!saveDraft())return;const n=id?read().find(x=>x.id===id):null;if(n?.passwordLock&&verifiedLock!==unlockPermit){unlockNote(n);return;}savedFormatRange=null;createdInEditor=!n;activeId=n?.id||null;draft=n?structuredClone(n):{id:uid(),kind,items:[],attachments:[],pinned:false,color:'white',createdAt:Date.now()};applyGlobalNotePrefs();selectedColor=draft.color||'white';$('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';const select=$('cfhNotesLabel');select.replaceChildren(new Option('No label',''),...labels().map(l=>new Option(l.name,l.id)));select.value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';$('cfhNotesEditor').hidden=false;requestAnimationFrame(fitNoteBody);document.body.classList.add('cfh-notes-editor-open');editorPanel();syncEditorViewport();lock();paint();renderChecklist();renderAttachments();$('cfhNotesDelete').hidden=!n;$('cfhNotesDelete').textContent=draft.deletedAt?'Delete permanently':'Delete';$('cfhNotesRestore').hidden=!draft.deletedAt;$('cfhNotesArchive').hidden=!!draft.deletedAt;$('cfhNotesArchive').replaceChildren(svg(draft.archived?'unarchive':'archive'));$('cfhNotesArchive').setAttribute('aria-label',draft.archived?'Unarchive note':'Archive note');$('cfhNotesEditorStatus').textContent=notesSync.getStatus();paintPin();if(n){captureNoteFlow();Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:select.value,reminder:$('cfhNotesReminder').value,color:selectedColor});}editorSnapshot=n?JSON.stringify(draft):null;noteHistory.select(draft.id,undoValue());updateUndoButtons();if(!id)setTimeout(()=>$('cfhNotesTitle').focus(),50);}
+function open(id,kind='text',verifiedLock=null){selection.clear();noteFind.close();if(draft&&!saveDraft())return;const n=id?read().find(x=>x.id===id):null;if(n?.passwordLock&&verifiedLock!==unlockPermit){unlockNote(n);return;}savedFormatRange=null;createdInEditor=!n;activeId=n?.id||null;draft=n?structuredClone(n):{id:uid(),kind,items:[],attachments:[],pinned:false,color:'white',createdAt:Date.now()};selectedColor=draft.color||'white';$('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';const select=$('cfhNotesLabel');select.replaceChildren(new Option('No label',''),...labels().map(l=>new Option(l.name,l.id)));select.value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';$('cfhNotesEditor').hidden=false;requestAnimationFrame(fitNoteBody);document.body.classList.add('cfh-notes-editor-open');editorPanel();syncEditorViewport();lock();paint();renderChecklist();renderAttachments();$('cfhNotesDelete').hidden=!n;$('cfhNotesDelete').textContent=draft.deletedAt?'Delete permanently':'Delete';$('cfhNotesRestore').hidden=!draft.deletedAt;$('cfhNotesArchive').hidden=!!draft.deletedAt;$('cfhNotesArchive').replaceChildren(svg(draft.archived?'unarchive':'archive'));$('cfhNotesArchive').setAttribute('aria-label',draft.archived?'Unarchive note':'Archive note');$('cfhNotesEditorStatus').textContent=notesSync.getStatus();paintPin();if(n){captureNoteFlow();Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:select.value,reminder:$('cfhNotesReminder').value,color:selectedColor});}editorSnapshot=n?JSON.stringify(draft):null;noteHistory.select(draft.id,undoValue());updateUndoButtons();if(!id)setTimeout(()=>$('cfhNotesTitle').focus(),50);}
 function paint(){colorBox.style.removeProperty('--cfh-note-pin-color');$('cfhNotesEditorBox').style.background=colors[selectedColor]||'white';$('cfhNotesEditorBox').style.setProperty('--cfh-note-background',colors[selectedColor]||'#ffffff');document.querySelectorAll('.cfh-note-color').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.noteColor===selectedColor)));}
 function renderChecklist(){
  colorBox.classList.toggle('cfh-note-colors-disabled',draft?.multiColorBackground!==true);
@@ -575,7 +602,7 @@ function recordUndo(){if(!draft||restoringUndo)return;noteHistory.record(undoVal
 function restoreUndo(direction){
  if(!draft||!saveDraft())return;
  const value=noteHistory.move(direction);if(value===null)return;restoringUndo=true;
- try{const security=draft.passwordLock,next={...JSON.parse(value),createdAt:draft.createdAt,lockPinnedPositions:draft.lockPinnedPositions,lockPinnedText:draft.lockPinnedText,multiColorBackground:draft.multiColorBackground};if(!pinEditAllowed(draft,next)){noteHistory.move(direction==='undo'?'redo':'undo');toast('Pinned line is protected.');return;}draft=next;if(security)draft.passwordLock=security;else delete draft.passwordLock;applyGlobalNotePrefs();selectedColor=draft.color||'white';
+ try{const security=draft.passwordLock,next={...JSON.parse(value),createdAt:draft.createdAt,lockPinnedPositions:draft.lockPinnedPositions,lockPinnedText:draft.lockPinnedText,multiColorBackground:draft.multiColorBackground,showRightTotal:draft.showRightTotal,showColorTags:draft.showColorTags};if(!pinEditAllowed(draft,next)){noteHistory.move(direction==='undo'?'redo':'undo');toast('Pinned line is protected.');return;}draft=next;if(security)draft.passwordLock=security;else delete draft.passwordLock;selectedColor=draft.color||'white';
  $('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';
  $('cfhNotesLabel').value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';
  paint();paintPin();renderChecklist();renderAttachments();saveDraft();
@@ -721,7 +748,7 @@ function showNoteSettings(){
  const body=optionsPage('Settings');
  optionsRow(body,draft.passwordLock?'Remove note password':'Set note password','lock',()=>showPasswordSettings(body));
  const total=optionsRow(body,'Show totals on the right','check',()=>{
-  notesSync.savePref('display',{...globalNotePrefs(),showRightTotal:draft.showRightTotal!==true});applyGlobalNotePrefs();
+  if(!saveDraft())return;draft.showRightTotal=draft.showRightTotal!==true;
   window.getSelection()?.removeAllRanges();savedFormatRange=null;
   renderChecklist();total.setAttribute('aria-checked',String(draft.showRightTotal));total.blur();saveDraft();
  });
@@ -995,6 +1022,16 @@ const noteOptionsStyle=el('style');noteOptionsStyle.textContent=`
 #cfhNotesUtility,#cfhNotesAttachmentPanel,#cfhNotesCreateMenu,#cfhNotesSortMenu{height:fit-content;min-height:0;max-height:85dvh;overflow-y:auto}
 #cfhNotesUtility.cfh-note-unlock{position:fixed;inset:0;margin:auto;height:fit-content;min-height:0;max-height:85dvh;padding:20px;box-sizing:border-box}
 #cfhNotesUtility.cfh-note-unlock h2{margin:0 0 8px}
+.cfh-notes-global-settings,.cfh-notes-help-sections{display:grid;gap:8px;min-width:0}
+.cfh-notes-global-settings h3{font-size:14px;font-weight:600;margin:12px 0 0;opacity:.7}
+.cfh-notes-global-settings h3:first-child{margin-top:0}
+#cfhNotesUtilityBody .cfh-notes-settings-row{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:9px 0;margin:0;text-align:left;background:transparent;color:inherit;border:0;border-bottom:1px solid rgba(127,127,127,.2);border-radius:0;font-size:15px;box-sizing:border-box}
+.cfh-notes-settings-row svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7}
+.cfh-notes-settings-row strong,.cfh-notes-settings-email{margin-left:auto;max-width:50%;overflow-wrap:anywhere;text-align:right;font-size:13px}
+#cfhNotesUtilityBody .cfh-notes-settings-hint{font-size:13px;opacity:.7;margin:4px 0 0}
+.cfh-notes-help-section{border-bottom:1px solid rgba(127,127,127,.22);padding:0 0 4px}
+.cfh-notes-help-section summary{cursor:pointer;padding:10px 0;min-height:24px;font-weight:600}
+#cfhNotesUtilityBody .cfh-notes-help-section p{font-size:14px;line-height:1.5;margin:0 0 10px}
 #cfhNotesUtility.cfh-note-unlock #cfhNotesUtilityBody{display:grid;gap:8px;min-height:0;height:auto;align-content:start}
 #cfhNotesUtility.cfh-note-unlock form{gap:6px;min-height:0}
 #cfhNotesUtility.cfh-note-unlock .cfh-pattern-grid{width:min(100%,240px);margin:0 auto}
