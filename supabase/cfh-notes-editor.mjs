@@ -139,7 +139,7 @@ export function createNoteFlow(host,{changed}){
   restoreSmartAtoms();
   const atoms=[];
   const text=readNoteContent(host,()=>{},(node,offset)=>atoms.push({node,offset})).map(p=>p.text??'').join('');
-  const chain=new Map(smartTotalChain(text).entries.map(entry=>[entry.offset,entry.model]));
+  const chain=new Map(smartTotalChain(text,atoms.map(({node,offset})=>({offset,raw:node.dataset.smartTotal}))).entries.map(entry=>[entry.offset,entry.model]));
   for(const {node,offset} of atoms){
    const model=parseSmartTotal(node.dataset.smartTotal);
    if(!model)continue;
@@ -149,7 +149,7 @@ export function createNoteFlow(host,{changed}){
  }
  function insertSmartTotal(){
   const s=selection(),r=s?.rangeCount?s.getRangeAt(0):null;if(!inside(r)||!r.collapsed)return false;
-  const anchors=[];const text=readNoteContent(host,(n,offset)=>anchors.push({node:n,offset})).map(p=>p.text??'').join('');
+  const anchors=[],totals=[];const text=readNoteContent(host,(n,offset)=>anchors.push({node:n,offset}),(node,offset)=>totals.push({offset,raw:node.dataset.smartTotal})).map(p=>p.text??'').join('');
   // Android IMEs can report null input data and leave the caret on a paragraph
   // element rather than inside the text node containing the newly typed equals.
   for(const {node,offset} of anchors.reverse()){
@@ -159,7 +159,7 @@ export function createNoteFlow(host,{changed}){
     if(r.comparePoint(node,pos+1)>0)continue;
     const gap=document.createRange();gap.setStart(node,pos+1);gap.setEnd(r.startContainer,r.startOffset);
     if(!/^[ \t\u200b]*$/.test(gap.toString())||gap.cloneContents().querySelector('br,div,p,li,[data-smart-total]'))continue;
-    const amounts=smartTotalChain(text.slice(0,start)).amounts;if(!amounts.length)return false;
+    const amounts=smartTotalChain(text.slice(0,start),totals.filter(t=>t.offset<start)).amounts;if(!amounts.length)return false;
     const model={amounts:amounts.map(raw=>({raw,excluded:false})),operators:amounts.slice(1).map(()=>'+')};
     const atom=smartAtom(model);const replace=document.createRange();replace.setStart(node,pos);replace.setEnd(r.startContainer,r.startOffset);replace.deleteContents();replace.insertNode(atom);
     const tail=document.createTextNode('\u200b');atom.after(tail);caretAfter(tail);return true;
