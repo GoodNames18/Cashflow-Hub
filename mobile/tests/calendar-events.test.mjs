@@ -18,3 +18,16 @@ test('calendar sync responds to changes, pauses hidden, and catches up without p
  document.hidden=true;listeners.visibilitychange();assert.equal(removed,1);assert.equal(timers.size,0);
  document.hidden=false;listeners.visibilitychange();await flush();assert.equal(reads,4);
 });
+
+test('Android Back consumes open calendar card popup before other navigation', async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const java=readFileSync(new URL('../../android/app/src/main/java/com/vergel/cashflowhub/MainActivity.java',import.meta.url),'utf8');
+ const expression=JSON.parse(java.match(/evaluateJavascript\(\s*("(?:[^"\\]|\\.)*")/)[1]);
+ let open=true,closed=0,other=0;
+ const context={document:{getElementById:id=>id==='cfhCardPanel'&&open?{}:null},window:{cfhCardPanelClose(){open=false;closed++},cfhHandleTransactionTimeBack(){other++;return false}}};
+ assert.equal(runInNewContext(expression,context),true);
+ assert.equal(closed,1);assert.equal(other,0);
+ assert.equal(runInNewContext(expression,context),false);
+ assert.equal(closed,1);assert.equal(other,1);
+});
