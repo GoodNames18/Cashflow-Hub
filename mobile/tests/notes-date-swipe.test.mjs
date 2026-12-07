@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createChecklist} from '../../supabase/cfh-notes-checklist.mjs';
+import {createChecklist,showChecklistTotals} from '../../supabase/cfh-notes-checklist.mjs';
 
 // Exercise the actual gesture listeners without loading an account or real notes.
 function fixture(){
@@ -48,4 +48,14 @@ test('cancelled touches also hide dates and the next gesture starts from hidden'
   f.down(300);f.move(280);assert.equal(f.host.properties.get('--cfh-check-swipe'),'20px');
   f.up();assert.equal(f.host.properties.has('--cfh-check-swipe'),false);
  }finally{f.restore();}
+});
+
+test('pinned dates hide right-side totals without changing the saved preference',()=>{
+ const note={showRightTotal:true,showDateTime:false};
+ assert.equal(showChecklistTotals(note),true);
+ note.showDateTime=true;assert.equal(showChecklistTotals(note),false);
+ assert.equal(note.showRightTotal,true);
+ note.showDateTime=false;assert.equal(showChecklistTotals(note),true);
+ note.showRightTotal=false;assert.equal(showChecklistTotals(note),false);
+ note.showDateTime=true;assert.equal(showChecklistTotals(note),false);
 });
