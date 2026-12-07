@@ -25,3 +25,26 @@ test('sync status waits for database confirmation and stays pending offline or o
   fail=false;events.online();timers.at(-1)();finish();await tick();assert.equal(sync.getStatus(),'Synced');
  }finally{for(const [key,descriptor]of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });
+
+test('realtime local edits avoid full reads, background flush disconnects, resume reconciles',async t=>{
+ const old=Object.fromEntries(['localStorage','navigator','window','document','setTimeout','clearTimeout','setInterval'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ t.after(()=>{for(const [key,d] of Object.entries(old)){if(d)Object.defineProperty(globalThis,key,d);else delete globalThis[key];}});
+ const define=(key,value)=>Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
+ const data=new Map(),win=new EventTarget(),doc=new EventTarget(),timers=new Map(),rows=new Map();let id=0,reads=0,writes=0,disconnects=0,signal;
+ doc.hidden=false;define('localStorage',{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)});
+ define('navigator',{onLine:true});define('window',win);define('document',doc);
+ define('setTimeout',fn=>{timers.set(++id,fn);return id;});define('clearTimeout',id=>timers.delete(id));define('setInterval',()=>{});
+ const run=async()=>{const list=[...timers.values()];timers.clear();for(const fn of list)fn();await tick();};
+ const client={channel(){return {on(_a,_b,fn){signal=fn;return this;},subscribe(fn){fn('SUBSCRIBED');return this;}};},removeChannel(){disconnects++;},from(){return {
+  async upsert(row){writes++;rows.set(row.id,{id:row.id,payload:row.payload});signal?.({new:row});return {error:null};},
+  select(){reads++;return {eq(){return this;},order(){return this;},range:async()=>({data:[...rows.values()],error:null})};}
+ };}};
+ const sync=createNotesSync('delta',{changed(){},status(){},localMedia(){}});
+ sync.start(client,'owner');await run();assert.equal(reads,1);
+ sync.saveNotes([{id:'a',title:'one'}]);await run();assert.equal(writes,1);assert.equal(reads,1);
+ sync.saveNotes([{id:'a',title:'one'}]);await run();assert.equal(writes,1);
+ sync.saveNotes([{id:'a',title:'two'}]);doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));await tick();
+ assert.equal(writes,2);assert.equal(reads,1);assert.equal(disconnects,1);
+ rows.set('b',{id:'b',payload:{id:'b',title:'remote'}});
+ doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));await run();assert.equal(reads,2);assert.equal(sync.read().find(n=>n.id==='b').title,'remote');
+});

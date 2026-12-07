@@ -16,7 +16,7 @@ export async function startCalendarSync(client,owner) {
  function changed(key,value){if(applying||!KEYS.includes(key))return;meta.pending[key]={value,revision:meta.revisions[key]||0};persist();queue();window.dispatchEvent(new Event('cfh-native-schedule-change'));}
  Storage.prototype.setItem=function(key,value){originalSet.call(this,key,value);if(this===localStorage)changed(String(key),String(value));};
  Storage.prototype.removeItem=function(key){originalRemove.call(this,key);if(this===localStorage)changed(String(key),null);};
- function queue(){clearTimeout(timer);timer=setTimeout(sync,700);}
+ function queue(){clearTimeout(timer);if(document.hidden){if(Object.keys(meta.pending).length&&navigator.onLine)void sync();return;}timer=setTimeout(sync,250);}
  function editorOpen(){return ['cfhEditorOverlay','cfhCardPanel'].some(id=>{const el=document.getElementById(id);return el&&!el.hidden;});}
  function apply(row){applying=true;try{if(row.value===null)originalRemove.call(localStorage,row.storage_key);else originalSet.call(localStorage,row.storage_key,row.value);meta.revisions[row.storage_key]=row.revision;}finally{applying=false;}}
  function render(){window.cfhReloadCalendarFromStorage?.();window.dispatchEvent(new Event('cfh-native-schedule-change'));}
@@ -45,14 +45,14 @@ export async function startCalendarSync(client,owner) {
       return;
      }
      const sent={...pending};const {data:saved,error:saveError}=await client.rpc('cfh_save_calendar_state',{p_key:key,p_value:sent.value,p_revision:sent.revision});if(saveError)throw saveError;
-     if(!saved?.length){queue();continue;}
+     if(!saved?.length){if(!document.hidden)queue();continue;}
      meta.revisions[key]=saved[0].revision;
      // A user may keep typing while this request is in flight.
      if(meta.pending[key]?.value===sent.value)delete meta.pending[key];else meta.pending[key].revision=saved[0].revision;
      persist();
     }else if(row&&row.revision!==meta.revisions[key]){if(editorOpen())deferred=true;else {apply(row);refreshed=true;}}
    }
-   if(refreshed)render();persist();if(!Object.keys(meta.pending).length)void syncExternal(forceExternal);status(Object.keys(meta.pending).length?'Saving calendar changes…':'Calendar synced across devices');
+   if(refreshed)render();persist();if(!document.hidden&&!Object.keys(meta.pending).length)void syncExternal(forceExternal);status(Object.keys(meta.pending).length?'Saving calendar changes…':'Calendar synced across devices');
   }catch(error){status('Saved on this device · Sync will retry');console.error('Calendar sync:',error.message);retryTimer=setTimeout(()=>{if(!document.hidden&&navigator.onLine)void sync();},15000);}
   finally{busy=false;if(requested){requested=false;queue();}}
  }
@@ -76,6 +76,7 @@ export async function startCalendarSync(client,owner) {
    externalRetry=setTimeout(()=>{if(navigator.onLine&&!document.hidden)void syncExternal(true);else externalRevision='';},60000);
   }finally{externalBusy=false;if(externalQueued){externalQueued=false;void syncExternal();}}
  }
+ function suspend(){clearTimeout(timer);clearTimeout(retryTimer);disconnect();if(Object.keys(meta.pending).length&&navigator.onLine)void sync();}
  function disconnect(){if(channel){const previous=channel;channel=null;client.removeChannel(previous);}}
  function connect(){
   if(channel||document.hidden||!navigator.onLine)return;
@@ -90,11 +91,11 @@ export async function startCalendarSync(client,owner) {
  window.addEventListener('online',()=>{connect();queue();});window.addEventListener('offline',disconnect);
  window.addEventListener('focus',()=>{connect();queue();});
  window.addEventListener('storage',event=>{if(KEYS.includes(event.key)){changed(event.key,event.newValue);render();}});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)disconnect();else {connect();queue();}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else {connect();queue();}});
  // Apply remote changes deferred during editing when the editor actually closes.
  const observer=new MutationObserver(()=>{if(deferred&&!editorOpen()){deferred=false;queue();}});
  for(const id of ['cfhEditorOverlay','cfhCardPanel']){const el=document.getElementById(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['hidden','class','style']});}
- window.addEventListener('pagehide',disconnect);
+ window.addEventListener('pagehide',suspend);
  window.addEventListener('pageshow',()=>{connect();queue();});
  connect();await sync();
 }
