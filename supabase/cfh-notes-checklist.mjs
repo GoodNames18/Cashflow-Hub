@@ -68,6 +68,11 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   #cfhNotesChecklist.is-revealing-timestamps .cfh-check-timestamp-slot{
    visibility:visible;transition-delay:0s;
   }
+  #cfhNotesChecklist.is-pinned-timestamps .cfh-note-check-row:has(.cfh-check-timestamp:not(:empty)){grid-template-columns:20px 20px minmax(0,1fr) minmax(0,40%)}
+  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp-slot{position:static;visibility:visible;grid-column:4;min-width:0;max-width:100%;transition:none}
+  #cfhNotesChecklist.is-pinned-timestamps .is-editing .cfh-check-timestamp-slot{padding-right:26px;box-sizing:border-box}
+  #cfhNotesChecklist.is-pinned-timestamps .is-editing .cfh-check-entry{padding-right:0}
+  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp{transform:none;white-space:normal;line-height:16px;padding:5px 0 0 6px;transition:none}
   #cfhNotesChecklist .cfh-check-timestamp-slot:has(.cfh-check-timestamp:empty){display:none}
   #cfhNotesChecklist .cfh-check-timestamp{
    display:block;box-sizing:border-box;height:100%;padding:7px 0 0 6px;text-align:right;white-space:nowrap;
@@ -215,7 +220,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  }
  host.addEventListener('pointerdown',e=>{
   suppressSwipeClick=false;
-  if(e.pointerType!=='touch'||!e.isPrimary||moving||!e.target.closest('[data-check-id]')
+  if(note?.showDateTime===true||e.pointerType!=='touch'||!e.isPrimary||moving||!e.target.closest('[data-check-id]')
     ||e.target.closest('.cfh-check-grip,.cfh-check-remove'))return;
   swipe={pointer:e.pointerId,x:e.clientX,y:e.clientY,startOffset:dateOffset,revealed:false};
  });
@@ -423,7 +428,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   const entry=document.createElement('div');entry.className='cfh-check-entry';const total=document.createElement('span');total.className='cfh-check-name-total';total.hidden=true;const math=document.createElement('output');math.className='cfh-check-math-result';math.setAttribute('aria-label','Calculation result');math.hidden=true;entry.append(text,math,total);row.append(grip,check,entry,removeButton,timestampSlot);queueFit();return row;
  }
  function render(current){
-  endSwipe();cancelHold();cancelMove();blanks.clear();if(note!==current){manualBlankId=null;clearTimeout(checkRenderTimer);checkRenderTimer=null;}note=current;host.replaceChildren();if(note?.kind!=='list'){addButton.hidden=true;return;}
+  endSwipe();cancelHold();cancelMove();blanks.clear();if(note!==current){manualBlankId=null;clearTimeout(checkRenderTimer);checkRenderTimer=null;}note=current;host.classList.toggle('is-pinned-timestamps',note?.showDateTime===true);host.replaceChildren();if(note?.kind!=='list'){addButton.hidden=true;return;}
   note.items||=[];ensureChecklistOrder(note.items);const pending=document.createElement('div');pending.className='cfh-check-pending';
   const divided=hasDivider();
   for(const item of note.items.filter(item=>!inCompleted(item))){
