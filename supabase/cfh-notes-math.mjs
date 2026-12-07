@@ -179,21 +179,32 @@ export function reconcileSmartTotal(model, values){
 
 // A smart total closes its section. Only the previous result is carried forward,
 // not the original amounts from earlier sections.
-export function smartTotalChain(text){
- const entries=[];let section=[],previous=null,offset=0;
- for(const line of String(text).split('\n')){
-  const model=parseSmartTotal(line.replaceAll('\u200b',''));
-  if(model){
-   const values=previous===null?section:[previous,...section];
-   // Existing chained expressions keep the carried operand's identity even if
-   // its new value matches another amount in the same section.
-   const old=previous!==null&&model.amounts.length?{...model,amounts:[{...model.amounts[0],raw:'@'},...model.amounts.slice(1)]}:model;
-   const reconciled=reconcileSmartTotal(old,previous===null?values:['@',...section]);
-   const next=previous===null?reconciled:{...reconciled,amounts:[{...reconciled.amounts[0],raw:previous},...reconciled.amounts.slice(1)]};
-   entries.push({offset:offset+line.search(/=/),model:next});
-   previous=smartTotal(next);section=[];
-  }else section.push(...collectSmartAmounts(line));
-  offset+=line.length+1;
+export function smartTotalChain(text, anchors=null){
+ text=String(text);
+ // In the live editor, atom offsets are authoritative: Android can place
+ // noneditable spans beside text without a serialized paragraph boundary.
+ const totals=anchors??[...text.matchAll(/^[ \t\u200b]*= [^\n]+$/gm)].map(match=>{
+  const raw=match[0].slice(match[0].indexOf('=')).replaceAll('\u200b','').trim();
+  return {offset:match.index+match[0].indexOf('='),raw};
+ });
+ const entries=[];let previous=null,start=0,earlier=[];
+ for(const {offset,raw} of totals){
+  const model=parseSmartTotal(raw);
+  if(!model||offset<start)continue;
+  const section=collectSmartAmounts(text.slice(start,offset));
+  const values=previous===null?section:[previous,...section];
+  // The legacy cumulative expression repeated all earlier source amounts.
+  // Keep settings on the new section, but do not carry old exclusions twice.
+  const legacy=previous!==null&&earlier.length>1&&model.amounts.length>=earlier.length&&earlier.every((v,i)=>model.amounts[i]?.raw===v);
+  const base=legacy?{amounts:[{raw:previous,excluded:false},...model.amounts.slice(earlier.length)],operators:model.operators.slice(earlier.length-1)}:model;
+  const old=previous!==null&&base.amounts.length?{...base,amounts:[{...base.amounts[0],raw:'@'},...base.amounts.slice(1)]}:base;
+  const reconciled=reconcileSmartTotal(old,previous===null?values:['@',...section]);
+  const next=previous===null?reconciled:{...reconciled,amounts:[{...reconciled.amounts[0],raw:previous},...reconciled.amounts.slice(1)]};
+  entries.push({offset,model:next});
+  previous=smartTotal(next);earlier.push(...section);start=offset+raw.length;
+  // Plain-text restoration can strip zero-width placeholders from raw.
+  if(!anchors){const end=text.indexOf('\n',offset);start=end<0?text.length:end+1;}
  }
+ const section=collectSmartAmounts(text.slice(start));
  return {entries,amounts:previous===null?section:[previous,...section]};
 }
