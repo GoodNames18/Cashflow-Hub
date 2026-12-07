@@ -113,7 +113,7 @@ export function displayMathResults(text,results=[]){for(const result of [...resu
 export function collectSmartAmounts(text){
  const values=[];
  for(const line of String(text).split('\n')){
-  const cleaned=line.replace(/\[(?:\/?[a-z]+|\/?#[0-9a-f]{6})\]/gi,'').trim();
+  const cleaned=line.replaceAll('\u200b','').replace(/\[(?:\/?[a-z]+|\/?#[0-9a-f]{6})\]/gi,'').trim();
   if(!cleaned||cleaned.includes('='))continue;
   const match=cleaned.match(/^(?:[-•]\s+)?₱?\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+)(?=\s|$)/);
   if(match&&Number.isFinite(Number(match[1].replaceAll(',',''))))values.push(match[1]);
@@ -130,7 +130,7 @@ export function parseSmartTotal(text){
  for(let i=0;i<tokens.length;i++){
   if(i%2){if(!['+','−','×','÷','-','*','/'].includes(tokens[i]))return null;operators.push(tokens[i]);continue;}
   const token=tokens[i],excluded=token.startsWith('~')&&token.endsWith('~'),raw=excluded?token.slice(1,-1):token;
-  if(!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$|^[+-]?\.\d+$/.test(raw))return null;
+  if(!(i===0&&raw==='Invalid')&&!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$|^[+-]?\.\d+$/.test(raw))return null;
   amounts.push({raw,excluded});
  }
  return {amounts,operators};
@@ -175,4 +175,25 @@ export function reconcileSmartTotal(model, values){
   values.forEach((raw,j)=>{const i=queues.get(raw)?.shift();if(i!==undefined)pairs.set(j,i);});
  }
  return {amounts:values.map((raw,j)=>({raw,excluded:old[pairs.get(j)]?.excluded??false})),operators:values.slice(1).map((_,j)=>model.operators[(pairs.get(j+1)??0)-1]||'+')};
+}
+
+// A smart total closes its section. Only the previous result is carried forward,
+// not the original amounts from earlier sections.
+export function smartTotalChain(text){
+ const entries=[];let section=[],previous=null,offset=0;
+ for(const line of String(text).split('\n')){
+  const model=parseSmartTotal(line.replaceAll('\u200b',''));
+  if(model){
+   const values=previous===null?section:[previous,...section];
+   // Existing chained expressions keep the carried operand's identity even if
+   // its new value matches another amount in the same section.
+   const old=previous!==null&&model.amounts.length?{...model,amounts:[{...model.amounts[0],raw:'@'},...model.amounts.slice(1)]}:model;
+   const reconciled=reconcileSmartTotal(old,previous===null?values:['@',...section]);
+   const next=previous===null?reconciled:{...reconciled,amounts:[{...reconciled.amounts[0],raw:previous},...reconciled.amounts.slice(1)]};
+   entries.push({offset:offset+line.search(/=/),model:next});
+   previous=smartTotal(next);section=[];
+  }else section.push(...collectSmartAmounts(line));
+  offset+=line.length+1;
+ }
+ return {entries,amounts:previous===null?section:[previous,...section]};
 }

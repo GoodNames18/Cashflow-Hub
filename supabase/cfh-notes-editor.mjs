@@ -1,4 +1,4 @@
-import {noteMathResults,collectSmartAmounts,parseSmartTotal,serializeSmartTotal,smartTotal,reconcileSmartTotal} from './cfh-notes-math.mjs';
+import {noteMathResults,parseSmartTotal,serializeSmartTotal,smartTotal,smartTotalChain} from './cfh-notes-math.mjs';
 import {normalizeNoteContent,readNoteContent} from './cfh-notes-content.mjs';
 
 export function createNoteFlow(host,{changed}){
@@ -139,11 +139,12 @@ export function createNoteFlow(host,{changed}){
   restoreSmartAtoms();
   const atoms=[];
   const text=readNoteContent(host,()=>{},(node,offset)=>atoms.push({node,offset})).map(p=>p.text??'').join('');
+  const chain=new Map(smartTotalChain(text).entries.map(entry=>[entry.offset,entry.model]));
   for(const {node,offset} of atoms){
    const model=parseSmartTotal(node.dataset.smartTotal);
    if(!model)continue;
-   const next=reconcileSmartTotal(model,collectSmartAmounts(text.slice(0,offset)));
-   if(next!==model)node.replaceWith(smartAtom(next));
+   const next=chain.get(offset);
+   if(next&&serializeSmartTotal(next)!==node.dataset.smartTotal)node.replaceWith(smartAtom(next));
   }
  }
  function insertSmartTotal(){
@@ -158,7 +159,7 @@ export function createNoteFlow(host,{changed}){
     if(r.comparePoint(node,pos+1)>0)continue;
     const gap=document.createRange();gap.setStart(node,pos+1);gap.setEnd(r.startContainer,r.startOffset);
     if(!/^[ \t\u200b]*$/.test(gap.toString())||gap.cloneContents().querySelector('br,div,p,li,[data-smart-total]'))continue;
-    const amounts=collectSmartAmounts(text.slice(0,start));if(!amounts.length)return false;
+    const amounts=smartTotalChain(text.slice(0,start)).amounts;if(!amounts.length)return false;
     const model={amounts:amounts.map(raw=>({raw,excluded:false})),operators:amounts.slice(1).map(()=>'+')};
     const atom=smartAtom(model);const replace=document.createRange();replace.setStart(node,pos);replace.setEnd(r.startContainer,r.startOffset);replace.deleteContents();replace.insertNode(atom);
     const tail=document.createTextNode('\u200b');atom.after(tail);caretAfter(tail);return true;
