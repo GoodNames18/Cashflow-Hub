@@ -1,4 +1,4 @@
-import {noteMathResults,collectSmartAmounts,parseSmartTotal,serializeSmartTotal,smartTotal} from './cfh-notes-math.mjs';
+import {noteMathResults,collectSmartAmounts,parseSmartTotal,serializeSmartTotal,smartTotal,reconcileSmartTotal} from './cfh-notes-math.mjs';
 import {normalizeNoteContent,readNoteContent} from './cfh-notes-content.mjs';
 
 export function createNoteFlow(host,{changed}){
@@ -135,6 +135,17 @@ export function createNoteFlow(host,{changed}){
    const range=document.createRange();range.setStart(a.node,match.index-a.offset);range.setEnd(a.node,end-a.offset);range.deleteContents();range.insertNode(smartAtom(model));
   }
  }
+ function refreshSmartTotals(){
+  restoreSmartAtoms();
+  const atoms=[];
+  const text=readNoteContent(host,()=>{},(node,offset)=>atoms.push({node,offset})).map(p=>p.text??'').join('');
+  for(const {node,offset} of atoms){
+   const model=parseSmartTotal(node.dataset.smartTotal);
+   if(!model)continue;
+   const next=reconcileSmartTotal(model,collectSmartAmounts(text.slice(0,offset)));
+   if(next!==model)node.replaceWith(smartAtom(next));
+  }
+ }
  function insertSmartTotal(){
   const s=selection(),r=s?.rangeCount?s.getRangeAt(0):null;if(!inside(r)||!r.collapsed)return false;
   const anchors=[];const text=readNoteContent(host,(n,offset)=>anchors.push({node:n,offset})).map(p=>p.text??'').join('');
@@ -189,9 +200,9 @@ export function createNoteFlow(host,{changed}){
  host.addEventListener('keydown',e=>{if(e.key==='Escape'&&cancelMove()){e.preventDefault();e.stopPropagation();}});
  window.addEventListener('blur',cancelMove);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelMove();});
  return {
-  bindAudio,cancelMove,
+  bindAudio,cancelMove,refreshSmartTotals,
   renderMath(){
-   restoreSmartAtoms();
+   refreshSmartTotals();
    const stale=new Set(host.querySelectorAll('[data-note-math-result]'));
    const anchors=[];
    const text=readNoteContent(host,(node,offset)=>anchors.push({node,offset})).map(part=>part.text??'').join('');
