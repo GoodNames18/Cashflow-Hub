@@ -56,7 +56,7 @@ export function noteContent(note){
 }
 export function contentText(parts){return parts.map(p=>p.type==='text'?p.text:p.type==='check'?'\n'+p.text+'\n':'').join('');}
 // Preserve browser-created paragraph breaks, but do not read player labels.
-export function readNoteContent(host,onText){
+export function readNoteContent(host,onText,onSmart){
  const out=[];let offset=0;const text=(value,node,format)=>{if(value){if(node)onText?.(node,offset);out.push({type:'text',text:value,...(format&&Object.keys(format).length?{format}:{})});offset+=value.length;}};
  const block=node=>node?.nodeType===1&&/^(DIV|P|LI)$/.test(node.tagName)&&!node.dataset?.audioId;
  function children(parent,format){
@@ -69,7 +69,7 @@ export function readNoteContent(host,onText){
   if(node.nodeType===3){text(node.nodeValue,node,format);return;}
   if(node.nodeType!==1)return;
   if(node.hasAttribute?.('data-note-math-result'))return;
-  if(node.hasAttribute?.('data-smart-total')){text(node.dataset.smartTotal,null,format);return;}
+  if(node.hasAttribute?.('data-smart-total')){onSmart?.(node,offset);text(node.dataset.smartTotal,null,format);return;}
   if(node.dataset?.noteInlineCheck!==undefined){
    out.push({type:'check',text:node.querySelector('input[type=text]').value,checked:node.querySelector('input[type=checkbox]').checked});
    if(onText){out.push({type:'text',text:'\n'});offset++;}
