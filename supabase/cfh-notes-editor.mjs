@@ -84,7 +84,7 @@ export function createNoteFlow(host,{changed}){
    const commit=value=>{if(item)item.excluded=!item.excluded;else model.operators[index]=value;paint();changed();};
    const start=(y,id)=>{
     if(gesture)return;
-    gesture={y,id,start:Date.now(),index:opIndex(),selected:opIndex()};
+    gesture={y,id,start:Date.now(),index:opIndex(),selected:opIndex()};b.classList.add('is-pressed');
     // Focus a non-editable button instead of the containing note editor.
     if(document.activeElement===host)host.blur();
     b.focus({preventScroll:true});
@@ -94,7 +94,7 @@ export function createNoteFlow(host,{changed}){
    const finish=(y,cancel=false)=>{
     if(!gesture)return;
     if(!cancel)move(y);
-    const g=gesture;gesture=null;lastHandled=Date.now();
+    const g=gesture;gesture=null;lastHandled=Date.now();b.classList.remove('is-pressed');
     if(cancel){paint();return;}
     if(item){if(Math.abs(y-g.y)<18)commit();}
     else if(g.selected!==g.index)commit(ops[g.selected]);
@@ -107,6 +107,7 @@ export function createNoteFlow(host,{changed}){
    b.addEventListener('touchmove',e=>{const t=[...e.changedTouches].find(t=>t.identifier===gesture?.id);if(t){e.preventDefault();e.stopPropagation();move(t.clientY);}},{passive:false});
    b.addEventListener('touchend',e=>{const t=[...e.changedTouches].find(t=>t.identifier===gesture?.id);if(t){e.preventDefault();e.stopPropagation();finish(t.clientY);}},{passive:false});
    b.addEventListener('touchcancel',()=>finish(0,true));
+   b.addEventListener('blur',()=>{if(gesture)finish(0,true);b.classList.remove('is-pressed');});
    b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(e.pointerType==='touch'||e.button!==0)return;start(e.clientY,e.pointerId);b.setPointerCapture?.(e.pointerId);});
    b.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'&&gesture?.id===e.pointerId)move(e.clientY);});
    b.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&gesture?.id===e.pointerId){e.preventDefault();e.stopPropagation();finish(e.clientY);}});
@@ -126,10 +127,12 @@ export function createNoteFlow(host,{changed}){
  function restoreSmartAtoms(){
   const anchors=[];const text=readNoteContent(host,(node,offset)=>anchors.push({node,offset})).map(p=>p.text??'').join('');
   for(const match of [...text.matchAll(/^= [^\n]+$/gm)].reverse()){
-   const model=parseSmartTotal(match[0]);if(!model)continue;
-   const a=anchors.find(a=>a.offset<=match.index&&a.offset+a.node.length>=match.index+match[0].length);
+   const raw=match[0].replace(/[\u200b\t ]+$/,'');
+   const model=parseSmartTotal(raw);if(!model)continue;
+   const end=match.index+raw.length;
+   const a=anchors.find(a=>a.offset<=match.index&&a.offset+a.node.length>=end);
    if(!a)continue;
-   const range=document.createRange();range.setStart(a.node,match.index-a.offset);range.setEnd(a.node,match.index-a.offset+match[0].length);range.deleteContents();range.insertNode(smartAtom(model));
+   const range=document.createRange();range.setStart(a.node,match.index-a.offset);range.setEnd(a.node,end-a.offset);range.deleteContents();range.insertNode(smartAtom(model));
   }
  }
  function insertSmartTotal(){

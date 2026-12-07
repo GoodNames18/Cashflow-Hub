@@ -1107,7 +1107,8 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 .cfh-smart-total strong{color:#087959}
 .cfh-smart-total button.cfh-smart-token{display:inline-block!important;width:auto!important;height:auto!important;max-width:none;vertical-align:baseline;line-height:inherit;font:inherit;color:inherit;background:transparent;border:0;border-radius:3px;padding:0 2px;margin:0;min-width:0;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .cfh-smart-total .cfh-smart-token.is-excluded{text-decoration:line-through;opacity:.5}
-.cfh-smart-total .cfh-smart-token:active{background:#00F8B955}
+.cfh-smart-total button.cfh-smart-token:focus,.cfh-smart-total button.cfh-smart-token:focus-visible{outline:none!important;box-shadow:none!important;border:0!important}
+.cfh-smart-total button.cfh-smart-token.is-pressed{background:#00F8B9!important;outline:2px solid #00F8B9!important;outline-offset:0}
 .cfh-note-inline-check{display:flex;align-items:center;gap:8px;min-height:1lh;margin:0;padding:0}
 .cfh-note-inline-check input[type=checkbox]{appearance:none;flex:0 0 auto;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;color:inherit}
 .cfh-note-inline-check input[type=checkbox]:checked{background:#00F8B9;border-color:#00F8B9;color:#1B1844}
