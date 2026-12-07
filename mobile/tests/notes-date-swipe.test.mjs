@@ -17,9 +17,10 @@ function fixture(){
  document.createElement=()=>new Surface();document.head=new Surface();
  const oldWindow=globalThis.window,oldDocument=globalThis.document;
  globalThis.window=window;globalThis.document=document;
+ let injectedStyle;document.head.append=style=>{injectedStyle=style.textContent;};
  const controller=createChecklist(host,new Surface(),{changed(){},id:()=> 'unused'});
  const target={tagName:'DIV',closest:selector=>selector==='[data-check-id]'?{}:null};
- return {host,window,controller,down:x=>host.emit('pointerdown',{clientX:x,target}),move:x=>window.emit('pointermove',{clientX:x,target}),up:()=>window.emit('pointerup',{target}),restore(){globalThis.window=oldWindow;globalThis.document=oldDocument;}};
+ return {host,window,controller,injectedStyle,down:x=>host.emit('pointerdown',{clientX:x,target}),move:x=>window.emit('pointermove',{clientX:x,target}),up:()=>window.emit('pointerup',{target}),restore(){globalThis.window=oldWindow;globalThis.document=oldDocument;}};
 }
 test('note dates follow both directions while touching and return to hidden on release',()=>{
  const f=fixture();try{
@@ -58,4 +59,14 @@ test('pinned dates hide right-side totals without changing the saved preference'
  note.showDateTime=false;assert.equal(showChecklistTotals(note),true);
  note.showRightTotal=false;assert.equal(showChecklistTotals(note),false);
  note.showDateTime=true;assert.equal(showChecklistTotals(note),false);
+});
+
+test('pinned timestamps use the absolute swipe overlay without resizing the checklist grid',()=>{
+ const f=fixture();try{
+  assert.match(f.injectedStyle,/\.cfh-check-timestamp-slot\{\s*display:block;position:absolute/);
+  assert.match(f.injectedStyle,/is-pinned-timestamps \.cfh-check-timestamp-slot\{visibility:visible;transition:none\}/);
+  assert.match(f.injectedStyle,/is-pinned-timestamps \.cfh-check-timestamp\{transform:none;transition:none\}/);
+  assert.doesNotMatch(f.injectedStyle,/is-pinned-timestamps[^{}]*\{[^}]*grid-template-columns/);
+  assert.doesNotMatch(f.injectedStyle,/is-pinned-timestamps[^{}]*\{[^}]*position:static/);
+ }finally{f.restore();}
 });
