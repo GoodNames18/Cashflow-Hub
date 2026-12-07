@@ -71,11 +71,11 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   #cfhNotesChecklist.is-revealing-timestamps .cfh-check-timestamp-slot{
    visibility:visible;transition-delay:0s;
   }
-  #cfhNotesChecklist.is-pinned-timestamps .cfh-note-check-row:has(.cfh-check-timestamp:not(:empty)){grid-template-columns:20px 20px minmax(0,1fr) minmax(0,40%)}
-  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp-slot{position:static;visibility:visible;grid-column:4;min-width:0;max-width:100%;transition:none}
-  #cfhNotesChecklist.is-pinned-timestamps .is-editing .cfh-check-timestamp-slot{padding-right:26px;box-sizing:border-box}
-  #cfhNotesChecklist.is-pinned-timestamps .is-editing .cfh-check-entry{padding-right:0}
-  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp{transform:none;white-space:normal;line-height:16px;padding:5px 0 0 6px;transition:none}
+  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp-slot{visibility:visible;transition:none}
+  #cfhNotesChecklist.is-pinned-timestamps .is-editing .cfh-check-timestamp-slot{right:26px}
+  #cfhNotesEditorBox.cfh-note-live-colors #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp-slot{right:22px}
+  #cfhNotesEditorBox.cfh-note-live-colors #cfhNotesChecklist.is-pinned-timestamps .is-editing .cfh-check-timestamp-slot{right:48px}
+  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-timestamp{transform:none;transition:none}
   #cfhNotesChecklist .cfh-check-timestamp-slot:has(.cfh-check-timestamp:empty){display:none}
   #cfhNotesChecklist .cfh-check-timestamp{
    display:block;box-sizing:border-box;height:100%;padding:7px 0 0 6px;text-align:right;white-space:nowrap;
