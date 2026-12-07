@@ -122,6 +122,7 @@ export function collectSmartAmounts(text){
 }
 export function parseSmartTotal(text){
  const source=String(text).trim();
+ if(source==='= [total]')return {amounts:[],operators:[]};
  if(!source.startsWith('= '))return null;
  const tokens=source.slice(2).trim().split(/\s+/);
  if(!tokens.length||tokens.length%2===0)return null;
@@ -135,6 +136,7 @@ export function parseSmartTotal(text){
  return {amounts,operators};
 }
 export function serializeSmartTotal({amounts,operators}){
+ if(!amounts.length)return '= [total]';
  return '= '+amounts.map((item,i)=>(i?operators[i-1]+' ':'')+(item.excluded?'~'+item.raw+'~':item.raw)).join(' ');
 }
 export function smartTotal(model){
@@ -145,4 +147,32 @@ export function smartTotal(model){
 }
 export function displaySmartTotals(text){
  return String(text).split('\n').map(line=>{const model=parseSmartTotal(line);return model?smartTotal(model)+' = '+model.amounts.map((item,i)=>(i?model.operators[i-1]+' ':'')+(item.excluded?'~'+item.raw+'~':item.raw)).join(' '):line;}).join('\n');
+}
+
+// Preserve exclusions and the operator attached to each operand while syncing
+// the generated expression with its source rows. Prefer unchanged values over edits.
+export function reconcileSmartTotal(model, values){
+ const old=model.amounts,n=old.length,m=values.length;
+ if(n===m&&old.every((v,i)=>v.raw===values[i]))return model;
+ if(!m)return {amounts:[],operators:[]};
+ const pairs=new Map();
+ if(n*m<=1000000){
+  const dp=Array.from({length:n+1},()=>new Uint32Array(m+1));
+  for(let i=n;i>=0;i--)for(let j=m;j>=0;j--){
+   if(i===n)dp[i][j]=m-j;else if(j===m)dp[i][j]=n-i;
+   else dp[i][j]=Math.min(dp[i+1][j]+1,dp[i][j+1]+1,dp[i+1][j+1]+(old[i].raw===values[j]?0:1));
+  }
+  let i=0,j=0;
+  while(i<n&&j<m){
+   const same=old[i].raw===values[j];
+   if(same&&dp[i][j]===dp[i+1][j+1]){pairs.set(j++,i++);}
+   else if(dp[i][j]===dp[i+1][j]+1)i++;
+   else if(dp[i][j]===dp[i][j+1]+1)j++;
+   else {pairs.set(j++,i++);}
+  }
+ }else{
+  const queues=new Map();old.forEach((item,i)=>{if(!queues.has(item.raw))queues.set(item.raw,[]);queues.get(item.raw).push(i);});
+  values.forEach((raw,j)=>{const i=queues.get(raw)?.shift();if(i!==undefined)pairs.set(j,i);});
+ }
+ return {amounts:values.map((raw,j)=>({raw,excluded:old[pairs.get(j)]?.excluded??false})),operators:values.slice(1).map((_,j)=>model.operators[(pairs.get(j+1)??0)-1]||'+')};
 }
