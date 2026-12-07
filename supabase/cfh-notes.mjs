@@ -311,6 +311,7 @@ for(const host of [colorEditor,colorChecklist])host.addEventListener('focusout',
 function captureNoteFlow(){
  const host=$('cfhNotesAudioAttachments');
  if(!draft||draft.kind==='list'||host.dataset.noteId!==draft.id)return;
+ noteFlow.refreshSmartTotals();
  const next=noteFlow.read(draft.attachments||[]),body=contentText(next);
  if(!pinEditAllowed({...draft,body:contentText(noteContent(draft))},{...draft,body})){toast('Pinned line is protected.');renderAttachments();return;}
  draft.content=next;
@@ -620,13 +621,13 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&draft){cle
 
 // Each note keeps its own undo and redo stacks while the app stays open.
 const noteHistory=createNoteHistory();let restoringUndo=false;
-function undoValue(){const value=structuredClone(draft);delete value.updatedAt;delete value.createdAt;delete value.passwordLock;delete value.showRightTotal;delete value.showColorTags;delete value.multiColorBackground;delete value.lockPinnedPositions;delete value.lockPinnedText;return JSON.stringify(value);}
+function undoValue(){const value=structuredClone(draft);delete value.updatedAt;delete value.createdAt;delete value.passwordLock;delete value.showDateTime;delete value.showRightTotal;delete value.showColorTags;delete value.multiColorBackground;delete value.lockPinnedPositions;delete value.lockPinnedText;return JSON.stringify(value);}
 function updateUndoButtons(){undoButton.disabled=!noteHistory.canUndo();redoButton.disabled=!noteHistory.canRedo();}
 function recordUndo(){if(!draft||restoringUndo)return;noteHistory.record(undoValue());updateUndoButtons();}
 function restoreUndo(direction){
  if(!draft||!saveDraft())return;
  const value=noteHistory.move(direction);if(value===null)return;restoringUndo=true;
- try{const security=draft.passwordLock,next={...JSON.parse(value),createdAt:draft.createdAt,lockPinnedPositions:draft.lockPinnedPositions,lockPinnedText:draft.lockPinnedText,multiColorBackground:draft.multiColorBackground,showRightTotal:draft.showRightTotal,showColorTags:draft.showColorTags};if(!pinEditAllowed(draft,next)){noteHistory.move(direction==='undo'?'redo':'undo');toast('Pinned line is protected.');return;}draft=next;if(security)draft.passwordLock=security;else delete draft.passwordLock;selectedColor=draft.color||'white';
+ try{const security=draft.passwordLock,next={...JSON.parse(value),createdAt:draft.createdAt,lockPinnedPositions:draft.lockPinnedPositions,lockPinnedText:draft.lockPinnedText,multiColorBackground:draft.multiColorBackground,showDateTime:draft.showDateTime,showRightTotal:draft.showRightTotal,showColorTags:draft.showColorTags};if(!pinEditAllowed(draft,next)){noteHistory.move(direction==='undo'?'redo':'undo');toast('Pinned line is protected.');return;}draft=next;if(security)draft.passwordLock=security;else delete draft.passwordLock;selectedColor=draft.color||'white';
  $('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';
  $('cfhNotesLabel').value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';
  paint();paintPin();renderChecklist();renderAttachments();saveDraft();
@@ -715,6 +716,10 @@ function showNoteOptions(){
   optionsRow(body,'Insert checklist item','check',insertInlineChecks);
   const mode=$('cfhNotesChecklistMode');
   optionsRow(body,canRestoreChecklist(draft)?'Restore checklist':'Convert to checklist','list',()=>{editorPanel();mode.onclick();});
+ }
+ if(draft.kind==='list'){
+  const dates=optionsRow(body,'Show date and time','check',()=>{if(!saveDraft())return;draft.showDateTime=draft.showDateTime!==true;dates.setAttribute('aria-checked',String(draft.showDateTime));dates.blur();renderChecklist();saveDraft();});
+  dates.setAttribute('role','switch');dates.setAttribute('aria-checked',String(draft.showDateTime===true));
  }
  optionsRow(body,'Settings','settings',showNoteSettings);
 }
