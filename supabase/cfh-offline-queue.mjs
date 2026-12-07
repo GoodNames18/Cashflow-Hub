@@ -128,6 +128,6 @@ export function mountHomeSyncStatus(queue){
   if(count&&!offline&&!document.hidden&&!queue.busy){timer=setTimeout(()=>{delay=Math.min(delay*2,60000);void queue.flush();},delay);}else if(!count)delay=5000;
  };
  queue.onChange(render);window.addEventListener('online',()=>{delay=5000;render();void queue.flush();});window.addEventListener('offline',render);
- document.addEventListener('visibilitychange',()=>{render();if(!document.hidden)void queue.flush();});window.addEventListener('pageshow',()=>void queue.flush());
+ document.addEventListener('visibilitychange',()=>{render();if(!document.hidden||queue.items.length)void queue.flush();});window.addEventListener('pageshow',()=>void queue.flush());window.addEventListener('pagehide',()=>{if(queue.items.length)void queue.flush();});
  render();void queue.flush();
 }
