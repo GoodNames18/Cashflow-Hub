@@ -50,3 +50,13 @@ test('carry operand keeps its exclusion when its result changes to a duplicate',
  const {entries}=smartTotalChain('200 A\n= 100\n100 B\n200 C\n= ~100~ + 100 × 200');
  assert.equal(serializeSmartTotal(entries[1].model),'= ~200~ + 100 × 200');
 });
+test('live Android atom boundaries work even without newline before or after a total',async()=>{
+ const {smartTotalChain}=await import('../../supabase/cfh-notes-math.mjs');
+ const a='= 128 + 311 + 311 + 10 + 35 + 50 + 300 + 60 + 50 + 500',b=a+' + 5,787 + 456 + 567';
+ const prefix='128 Mcdo\n311 Toll\n311 Toll\n10 parking\n35 parking\n50 parking\n300 gift\n60 ice\n50 strawberry\n500 blue';
+ const middle='\u200b5,787\n456\n567\n';
+ const text=prefix+a+middle+b;
+ const entries=smartTotalChain(text,[{offset:prefix.length,raw:a},{offset:prefix.length+a.length+middle.length,raw:b}]).entries;
+ assert.equal(serializeSmartTotal(entries[1].model),'= 1,755 + 5,787 + 456 + 567');
+ assert.equal(smartTotal(entries[1].model),'8,565');
+});
