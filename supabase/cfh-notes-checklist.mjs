@@ -8,6 +8,8 @@ const timestampFormat=new Intl.DateTimeFormat('en-PH',{
  month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
 });
 
+export function showChecklistTotals(note){return note?.showRightTotal===true&&note?.showDateTime!==true;}
+
 function itemTimestamp(item){
  const date=new Date(item.createdAt);
  if(!Number.isFinite(item.createdAt)||!Number.isFinite(date.getTime()))return 'Date unavailable';
@@ -51,6 +53,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   #cfhNotesChecklist .cfh-check-math-result[hidden]{display:none}
   #cfhNotesChecklist .cfh-check-name-total{font:11px/1.5 Arial,sans-serif;color:#007b61;white-space:nowrap}
   #cfhNotesChecklist .cfh-check-name-total[hidden]{display:none}
+  #cfhNotesChecklist.is-pinned-timestamps .cfh-check-name-total,#cfhNotesChecklist.is-pinned-timestamps .cfh-check-math-result{display:none}
 
   #cfhNotesChecklist .cfh-check-fixed{padding-top:2px;text-align:center;color:#514a65;font-size:13px}
   .cfh-check-drag-ghost .cfh-check-drag-text{
@@ -325,7 +328,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   }
   return grip;
  }
- function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:stripPinTag(checklistRowColors([item],palette,'').rows.get(item.id).text)}));const calculations=note?.showRightTotal===true?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=note?.showRightTotal===true?nameTotals(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
+ function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:stripPinTag(checklistRowColors([item],palette,'').rows.get(item.id).text)}));const calculations=showChecklistTotals(note)?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=showChecklistTotals(note)?nameTotals(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
  function makeRow(item,blankFor=null){
   const row=document.createElement('div');row.className='cfh-note-check-row'+(item.checked?' is-checked':'');row.dataset.checkId=item.id;if(blankFor)row.dataset.blankFor=blankFor.id;
   const fixed=!!(positionLocked(item)||item.divider||blankFor);
