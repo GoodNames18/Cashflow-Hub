@@ -9,3 +9,4 @@
 - [ ] 31 — Recover missed dividends within 90 days after payment; keep awaiting confirmation, match broker holdings and prevent duplicates. Preserve existing paid receipts.
 - [ ] 32 — iOS-style Back gesture: left-edge swipe right, interactive finger-following page transition, cancel below threshold, dismiss topmost popup or return from Notes/Settings/subpages; preserve Android Back and avoid conflicting gestures.
 - [ ] 33 — Automatically show past-date dividends under Paid as estimates, with double-check broker note and manual correction.
+- [ ] 34 — iPhone checklist numeric keyboard: iOS decimal keypad has no Space, Return or ABC switch. Keep automatic numeric entry and comma formatting; add an accessible “ABC / Space” action above the keyboard that inserts one space after the amount, switches to the alphabetic keyboard, preserves focus/caret and supports name autocomplete. Provide a manual 123 switch back; preserve Android behavior and test on iPhone Safari/PWA.
