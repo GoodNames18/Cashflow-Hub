@@ -15,7 +15,7 @@ public class MainActivity extends BridgeActivity {
     if (getBridge() == null || getBridge().getWebView() == null) { passBack(); return; }
     checking = true;
     getBridge().getWebView().evaluateJavascript(
-     "(document.getElementById(\"cfhCardPanel\") && typeof window.cfhCardPanelClose === \"function\" ? (window.cfhCardPanelClose(), true) : false) || Boolean(window.cfhHandleTransactionTimeBack && window.cfhHandleTransactionTimeBack()) || Boolean(window.cfhHandleWatchlistBack && window.cfhHandleWatchlistBack()) || Boolean(window.cfhHandleNotesBack && window.cfhHandleNotesBack()) || Boolean(window.cfhHandleManageMoneyBack && window.cfhHandleManageMoneyBack())",
+     "Boolean(window.cfhHandleGlobalFeaturesBack && window.cfhHandleGlobalFeaturesBack()) || (document.getElementById(\"cfhCardPanel\") && typeof window.cfhCardPanelClose === \"function\" ? (window.cfhCardPanelClose(), true) : false) || Boolean(window.cfhHandleTransactionTimeBack && window.cfhHandleTransactionTimeBack()) || Boolean(window.cfhHandleWatchlistBack && window.cfhHandleWatchlistBack()) || Boolean(window.cfhHandleNotesBack && window.cfhHandleNotesBack()) || Boolean(window.cfhHandleManageMoneyBack && window.cfhHandleManageMoneyBack())",
      handled -> { checking = false; if (!"true".equals(handled)) passBack(); }
     );
    }

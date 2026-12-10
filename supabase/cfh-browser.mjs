@@ -8,6 +8,7 @@ import { startCalendarSync } from './cfh-calendar-sync.mjs?v=external1';
 import {startPortfolioSync} from './cfh-portfolio.mjs?v=holding-delete1';
 import {mountOfflineStatus} from './cfh-offline-status.mjs';
 import {CashflowOfflineQueue,openOfflineQueue,mountHomeSyncStatus} from './cfh-offline-queue.mjs?v=offline-home1';
+import {mountGlobalFeatures} from './cfh-global-features.mjs';
 const enabled=true;
 if(enabled) {
   let resolveReady,rejectReady;
@@ -53,6 +54,7 @@ if(enabled) {
     snapshot.pendingRecords=tab=>outbox.records(tab);
     snapshot.pendingView=(tab,records)=>outbox.view(tab,records);
     mountOfflineStatus(outbox);
+    mountGlobalFeatures(client,store.cachedOwner()?.id||'161ecab1-d1d7-4fef-a089-a7300b9da774',outbox);
     void navigator.storage?.persist?.().catch(()=>{});
     const writes=new CashflowWriteApi(store,reads,{testOnly:false,allowFinancial:true});
     writes.outbox=outbox;

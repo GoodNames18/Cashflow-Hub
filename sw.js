@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v225-smart-restore';
+const CACHE_NAME = 'cashflow-hub-v379-activity-cashback';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
