@@ -8,6 +8,7 @@ const orderModel='www/supabase/vendor/order-ocr/eng.traineddata';
 await writeFile(orderModel,gunzipSync(await readFile(orderModel+'.gz')));
 await rm(orderModel+'.gz');
 let html=await readFile('index.html','utf8');
+html=html.replace(', viewport-fit=cover','');
 html=html.replace('<head>','<head><script>window.CFH_NATIVE=true;</script>');
 html=html.replaceAll('"/Cashflow-Hub/','"/').replaceAll("'/Cashflow-Hub/","'/");
 // Android loads bundled assets, never a remote website with a privileged bridge.

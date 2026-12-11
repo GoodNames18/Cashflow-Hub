@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#00F8B9">
 
   <title>Cashflow Hub</title>
@@ -10,6 +10,8 @@
   <meta name="apple-mobile-web-app-title" content="Cashflow Hub">
 <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>if (/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)) document.documentElement.classList.add("cfh-ios-safe-area");</script>
 
 
   
@@ -56,6 +58,8 @@
     body {
       padding: 8px 10px 0;
     }
+    html.cfh-ios-safe-area body { padding-top:calc(8px + env(safe-area-inset-top,0px)); }
+    html.cfh-ios-safe-area #cfhNotesPage { padding-top:8px; }
 
     .app-loading-screen {
       position: fixed;

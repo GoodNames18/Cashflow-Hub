@@ -17,3 +17,11 @@ test('iOS backdrop and theme color are scoped to open editor and restored on exi
  assert.equal((source.match(/restoreNoteSafeArea\(\);editorPanel\(\)/g)||[]).length,2);
  assert.match(source,/cfh-ios-note-open #cfhNotesPage\{visibility:hidden\}/);
 });
+test('iPhone standalone status bar permits edge-to-edge note paint and Android keeps previous viewport',()=>{
+ const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+ const build=readFileSync(new URL('../build.mjs',import.meta.url),'utf8');
+ assert.match(html,/viewport-fit=cover/);
+ assert.match(html,/name="apple-mobile-web-app-status-bar-style" content="black-translucent"/);
+ assert.match(source,/cfh-ios-safe-area #cfhNotesEditorBox .cfh-note-editor-header\{padding-top:calc\(8px \+ env\(safe-area-inset-top/);
+ assert.match(build,/replace\(', viewport-fit=cover',''\)/);
+});
