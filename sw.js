@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v390-dividend-confirmation';
+const CACHE_NAME = 'cashflow-hub-v391-notes-settings';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
