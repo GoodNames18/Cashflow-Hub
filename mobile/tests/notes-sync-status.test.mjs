@@ -48,3 +48,14 @@ test('realtime local edits avoid full reads, background flush disconnects, resum
  rows.set('b',{id:'b',payload:{id:'b',title:'remote'}});
  doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));await run();assert.equal(reads,2);assert.equal(sync.read().find(n=>n.id==='b').title,'remote');
 });
+
+test('concurrent edits merge independent checklist rows and independent fields',async()=>{
+ const {mergeNote}=await import('../../supabase/cfh-notes-sync.mjs');
+ const base={id:'a',title:'old',items:[{id:'1',text:'one',checked:false},{id:'2',text:'two',checked:false}]};
+ const local=structuredClone(base),remote=structuredClone(base);
+ local.items[0].checked=true;
+ remote.items[1].text='changed';remote.items.push({id:'3',text:'new',checked:false});
+ const merged=mergeNote(base,local,remote);
+ assert.equal(merged.items[0].checked,true);assert.equal(merged.items[1].text,'changed');assert.equal(merged.items[2].id,'3');
+ remote.items[0].text='edited';assert.deepEqual(mergeNote(base,local,remote).items[0],{id:'1',text:'edited',checked:true});
+});

@@ -815,7 +815,7 @@ export function startPortfolioSync(c,owner){if(owner!==OWNER)throw Error('Portfo
    .subscribe(s=>{if(s==='SUBSCRIBED'){refresh();if(portfolioView==='menu')void loadPortfolioActivity();}});
  };
  // Catch up if the device missed a realtime event while connected.
- setInterval(()=>{if(!document.hidden&&navigator.onLine){void sync();if(portfolioView==='menu')void loadPortfolioActivity();}},30000);
+ setInterval(()=>{if(!document.hidden&&navigator.onLine&&(state.pending.length||document.body.classList.contains('cfh-crypto-active'))){void sync();if(portfolioView==='menu')void loadPortfolioActivity();}},120000);
  const disconnect=()=>{if(channel){void client.removeChannel(channel);channel=null;}};
  document.addEventListener('visibilitychange',()=>{if(document.hidden)disconnect();else{connect();void sync();}});window.addEventListener('online',()=>{connect();void sync();});window.addEventListener('offline',disconnect);window.addEventListener('pagehide',disconnect);window.addEventListener('pageshow',()=>{connect();void sync();});connect();
 }

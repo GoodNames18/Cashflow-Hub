@@ -68,20 +68,28 @@ if(enabled) {
     const tabs=['cash_in_out','life_log','twice_as_nyce','printing','money_flow','konek2card','rental'];
     // Warm every tab from its persistent cache; each cached load refreshes in the background.
     await Promise.allSettled(tabs.map(tab=>snapshot.load(tab)));
-    let checking=false;
-    async function checkUpdates() {
-      if(checking||document.hidden||navigator.onLine===false)return;
-      checking=true;
+    let checking=false,lastFull=0,lastCheck=0;
+    const pageTabs={lifeLog:'life_log',twice:'twice_as_nyce',printing:'printing',gcash:'cash_in_out',expenses:'money_flow',test:'konek2card',rental:'rental'};
+    async function checkUpdates(force=false) {
+      const now=Date.now();
+      if(checking||document.hidden||navigator.onLine===false||(!force&&now-lastCheck<14000))return;
+      const active=pageTabs[window.cfhLastHomePage];
+      const home=!['notes','crypto','calendar','cash','more'].some(page=>document.body.classList.contains('cfh-'+page+'-active'));
+      if(!home&&!force)return;
+      checking=true;lastCheck=now;
       try {
-        await refreshSettings().catch(console.warn);
-        for(let i=0;i<tabs.length;i+=2)
-          await Promise.allSettled(tabs.slice(i,i+2).map(tab=>snapshot.refreshChanges(tab)));
+        const full=force||now-lastFull>=120000;
+        if(full){lastFull=now;await refreshSettings().catch(console.warn);}
+        const selected=full?tabs:active?[active]:[];
+        for(let i=0;i<selected.length&&!document.hidden;i+=2)
+          await Promise.allSettled(selected.slice(i,i+2).map(tab=>snapshot.refreshChanges(tab)));
       }finally{checking=false;}
     }
-    window.setInterval(checkUpdates,15000);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdates();});
-    window.addEventListener('online',checkUpdates);
-    window.addEventListener('focus',checkUpdates);
+    window.setInterval(()=>checkUpdates(),15000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdates(true);});
+    window.addEventListener('online',()=>checkUpdates(true));
+    
+
   }
   try {await start();} catch(error) {
     const overlay=document.createElement('div');

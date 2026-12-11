@@ -2,6 +2,22 @@ import {repairLegacyChecklist} from './cfh-notes-repair.mjs';
 const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)
  ?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
 
+// Merge independent note fields and checklist rows against their common saved version.
+export function mergeNote(base,local,remote){
+ if(canonical(local)===canonical(base))return remote;
+ if(canonical(remote)===canonical(base)||local==null||remote==null||base==null)return local;
+ const result={...remote};
+ for(const key of new Set([...Object.keys(base),...Object.keys(local)])){
+  if(canonical(local[key])===canonical(base[key]))continue;
+  if(key==='items'&&Array.isArray(local.items)&&Array.isArray(remote.items)){
+   const b=new Map((base.items||[]).map(x=>[x.id,x])),l=new Map(local.items.map(x=>[x.id,x])),r=new Map(remote.items.map(x=>[x.id,x]));
+   const order=canonical([...l.keys()])===canonical([...b.keys()])?[...r.keys(),...l.keys()]:[...l.keys(),...r.keys()];
+   result.items=[...new Set(order)].map(id=>mergeNote(b.get(id),l.get(id),r.get(id))).filter(Boolean);
+  }else if(local[key]===undefined)delete result[key];else result[key]=local[key];
+ }
+ return result;
+}
+
 export function createNotesSync(key,{changed,status,localMedia}){
  const cache=key+':sync';
  function load(name,fallback){
@@ -18,6 +34,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
  let client,owner,busy=false,again=false,timer,firstQueued=0,retryTimer,retryDelay=1000,realtimeReady=false,channel=null,needsPull=true,lastStatus='Sync pending';
  function report(value){lastStatus=value;status(value);}
  const uploaded=new Set();
+ let remoteEpoch=0;
  const bucket=()=>client.storage.from('cfh-note-media');
  const path=id=>owner+'/'+id;
  function commit(next){
@@ -62,7 +79,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
    if(canonical(old)===canonical(note))continue;
    const keep=new Set((note?.attachments||[]).map(media=>media.id));
    const removed=[...(pending[id]?.removed||[]),...(old?.attachments||[]).map(media=>media.id)];
-   pending[id]={payload:note??null,removed:[...new Set(removed.filter(media=>!keep.has(media)))]};
+   pending[id]={base:pending[id]?.base??old??null,payload:note??null,removed:[...new Set(removed.filter(media=>!keep.has(media)))]};
   }
   if(canonical(notes)===canonical(state.notes))return;
   commit({...state,notes,pending});
@@ -108,6 +125,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
     if(Object.keys(state.pending).length)retry();else retryDelay=1000;
     return;
    }
+   const epoch=remoteEpoch;
    const remote=new Map();
    for(let offset=0;;offset+=250){
     const {data,error}=await table().select('id,payload').eq('owner_id',owner).order('id').range(offset,offset+249);
@@ -115,6 +133,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
     for(const row of data)remote.set(row.id,row.payload);
     if(data.length<250)break;
    }
+   if(epoch!==remoteEpoch){needsPull=true;again=true;return;}
    for(const [id,entry] of Object.entries(state.pending))remote.set(id,entry.payload);
    const notes=[],prefs={};
    for(const [id,payload] of remote){
@@ -167,7 +186,23 @@ export function createNotesSync(key,{changed,status,localMedia}){
      const row=event?.new;
      const local=row?.id?.startsWith('@')?state.prefs[row.id.slice(1)]:state.notes.find(n=>n.id===row?.id);
      if(row?.id&&canonical(row.payload)===canonical(local??null))return;
-     schedule(false,true);
+     if(!row?.id){schedule(false,true);return;}
+     remoteEpoch++;
+     const pending={...state.pending},prefs={...state.prefs};
+     let notes=state.notes;
+     if(row.id.startsWith('@')){
+      if(!pending[row.id])prefs[row.id.slice(1)]=row.payload;
+     }else{
+      let payload=row.payload;
+      if(pending[row.id]){
+       const entry=pending[row.id];
+       payload=mergeNote(entry.base,entry.payload,payload);
+       pending[row.id]={...entry,base:row.payload,payload};
+      }
+      notes=repairNotes([...notes.filter(n=>n.id!==row.id),...(payload?[payload]:[])]);
+     }
+     commit({notes,prefs,pending});changed();
+     if(pending[row.id])schedule();
     }).subscribe(result=>{if(channel!==current)return;realtimeReady=result==='SUBSCRIBED';if(realtimeReady)wake();});
    }
    window.addEventListener('online',()=>{connect();if(document.hidden){if(Object.keys(state.pending).length)void sync();}else wake();});
@@ -176,7 +211,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
    document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else{connect();wake();}});
    window.addEventListener('pagehide',suspend);
    // Realtime is primary; only reconcile periodically in the foreground.
-   setInterval(()=>{if(!document.hidden&&!realtimeReady)schedule(false,true);},60000);
+   setInterval(()=>{if(!document.hidden&&!realtimeReady)schedule(false,true);},15000);
    setInterval(()=>{if(!document.hidden&&realtimeReady)schedule(false,true);},300000);
    connect();
    wake();
