@@ -34,7 +34,7 @@ const notesSync=createNotesSync(KEY,{
 });
 export function startNotesSync(client,owner){notesClient=client;notesOwner=owner;notesSync.start(client,owner);}
 function read(){return notesSync.read();}
-function write(items){try{notesSync.saveNotes(items);$('cfhNotesEditorStatus').textContent=notesSync.getStatus();return true;}catch{$('cfhNotesEditorStatus').textContent='Could not save. Free device storage and try again.';toast('Could not save. Your changes are still open.');return false;}}
+function write(items,options){try{notesSync.saveNotes(items,options);$('cfhNotesEditorStatus').textContent=notesSync.getStatus();return true;}catch{$('cfhNotesEditorStatus').textContent='Could not save. Free device storage and try again.';toast('Could not save. Your changes are still open.');return false;}}
 function prefs(){try{localStorage.setItem(KEY+':view',JSON.stringify({view,sort}));}catch{}}
 try{const p=JSON.parse(localStorage.getItem(KEY+':view')||'{}');view=p.view==='list'?'list':'grid';sort=['custom','updated','created'].includes(p.sort)?p.sort:'custom';}catch{}
 function labels(){try{const list=notesSync.pref('labels');if(Array.isArray(list))return list.filter(l=>typeof l.id==='string'&&typeof l.name==='string');}catch{}return[{id:'banks',name:'Banks'},{id:'house',name:'House'}];}
@@ -182,9 +182,9 @@ function render(){selectionMenu.close();cancelDrag();const host=$('cfhNotesList'
  if(filter==='all'){section('Pinned',matches.filter(n=>n.pinned));section('Notes',matches.filter(n=>!n.pinned));}else section(filter==='archive'?'Archive':filter==='deleted'?'Deleted':filter==='reminders'?'Reminders':labels().find(l=>'label:'+l.id===filter)?.name||'Notes',matches);selection.refresh(matches);
 }
 let maxSaveTimer;
-function saveDraft(){clearTimeout(saveTimer);clearTimeout(maxSaveTimer);maxSaveTimer=null;if(!draft)return true;captureNoteFlow();draft.title=$('cfhNotesTitle').value;draft.body=$('cfhNotesBody').value;draft.bodyAfter=$('cfhNotesBodyAfter').value;draft.labelId=$('cfhNotesLabel').value;draft.reminder=$('cfhNotesReminder').value;draft.color=selectedColor;recordUndo();if(!draft.title.trim()&&!draft.body.trim()&&!draft.bodyAfter.trim()&&!draft.items?.some(i=>i.text.trim())&&!draft.attachments?.length&&createdInEditor){if(activeId&&!write(read().filter(n=>n.id!==activeId)))return false;activeId=null;$('cfhNotesDelete').hidden=true;return true;}const snapshot=JSON.stringify(draft);if(snapshot===editorSnapshot)return true;const items=read(),now=Date.now();const remote=items.find(n=>n.id===activeId);if(remote&&editorSnapshot){const merged=mergeNote(JSON.parse(editorSnapshot),draft,remote);Object.assign(draft,merged);}if(!activeId){activeId=draft.id;draft.createdAt=now;}draft.updatedAt=now;const i=items.findIndex(n=>n.id===activeId);if(i>=0)items[i]={...draft};else items.push({...draft});if(!write(items))return false;editorSnapshot=JSON.stringify(draft);$('cfhNotesDelete').hidden=false;if($('cfhNotesEditor').hidden)render();return true;}
-const noteFlow=createNoteFlow($('cfhNotesAudioAttachments'),{changed:()=>scheduleSave()});
-const checklist=createChecklist($('cfhNotesChecklist'),$('cfhNotesAddItem'),{changed:()=>scheduleSave(),id:uid,palette:colors,colorsChanged:paintLiveChecklist});
+function saveDraft(typing=false){clearTimeout(saveTimer);clearTimeout(maxSaveTimer);maxSaveTimer=null;if(!draft)return true;captureNoteFlow();draft.title=$('cfhNotesTitle').value;draft.body=$('cfhNotesBody').value;draft.bodyAfter=$('cfhNotesBodyAfter').value;draft.labelId=$('cfhNotesLabel').value;draft.reminder=$('cfhNotesReminder').value;draft.color=selectedColor;recordUndo();if(!draft.title.trim()&&!draft.body.trim()&&!draft.bodyAfter.trim()&&!draft.items?.some(i=>i.text.trim())&&!draft.attachments?.length&&createdInEditor){if(activeId&&!write(read().filter(n=>n.id!==activeId)))return false;activeId=null;$('cfhNotesDelete').hidden=true;return true;}const snapshot=JSON.stringify(draft);if(snapshot===editorSnapshot){if(!typing)notesSync.flush();return true;}const items=read(),now=Date.now();const remote=items.find(n=>n.id===activeId);if(!activeId){activeId=draft.id;draft.createdAt=now;}draft.updatedAt=now;const i=items.findIndex(n=>n.id===activeId);const saved=remote&&editorSnapshot?mergeNote(JSON.parse(editorSnapshot),draft,remote):draft;if(i>=0)items[i]=saved;else items.push(saved);if(!write(items,{typing}))return false;if(!typing)notesSync.flush();editorSnapshot=JSON.stringify(draft);$('cfhNotesDelete').hidden=false;if($('cfhNotesEditor').hidden)render();return true;}
+const noteFlow=createNoteFlow($('cfhNotesAudioAttachments'),{changed:()=>scheduleSave(true)});
+const checklist=createChecklist($('cfhNotesChecklist'),$('cfhNotesAddItem'),{changed:(typing=false)=>scheduleSave(typing),id:uid,palette:colors,colorsChanged:paintLiveChecklist});
 const colorPreview=el('div','cfh-note-color-preview');
 colorPreview.hidden=true;
 $('cfhNotesDescriptionFlow').after(colorPreview);
@@ -308,6 +308,12 @@ function updateColorPreview(){
 colorPreview.addEventListener('click',event=>{if(!event.target.closest('input,button'))revealColorSource(true);});
 for(const host of [colorEditor,colorChecklist])host.addEventListener('focusout',()=>setTimeout(()=>{if(!draft||$('cfhNotesEditor').hidden||colorEditor.contains(document.activeElement)||colorChecklist.contains(document.activeElement))return;saveDraft();updateColorPreview();},0));
 
+$('cfhNotesEditor').addEventListener('focusout',()=>setTimeout(()=>{
+ if(!draft||$('cfhNotesEditor').hidden)return;
+ const field=document.activeElement;
+ if(field&&$('cfhNotesEditor').contains(field)&&(field.matches('textarea,input[type=text],input:not([type]),[contenteditable=true]')||field.closest('[contenteditable=true]')))return;
+ if(deferredRemote)applyRemoteNote();
+},0));
 function captureNoteFlow(){
  const host=$('cfhNotesAudioAttachments');
  if(!draft||draft.kind==='list'||host.dataset.noteId!==draft.id)return;
@@ -334,21 +340,23 @@ $('cfhNotesEditorBox').querySelector('.cfh-note-editor-content').addEventListene
  if($('cfhNotesEditor').hidden||!draft||draft.kind==='list')return;
  if(event.target===event.currentTarget||event.target===$('cfhNotesDescriptionFlow'))noteFlow.focusEnd();
 });
-function scheduleSave(){
- // Undo flushes the pending edit before moving history; it must be clickable immediately.
+function scheduleSave(typing=true){
  undoButton.disabled=false;redoButton.disabled=true;
- clearTimeout(saveTimer);$('cfhNotesEditorStatus').textContent='Sync pending';
- const flush=()=>{if(draft?.kind==='text'){noteFlow.renderMath();fitNoteBody();}saveDraft();};
- saveTimer=setTimeout(flush,200);
- maxSaveTimer??=setTimeout(flush,1000);
+ // Persist the complete local draft immediately; the upload queue debounces typing.
+ saveDraft(typing!==false);
 }
-function open(id,kind='text',verifiedLock=null){selection.clear();noteFind.close();if(draft&&!saveDraft())return;const n=id?read().find(x=>x.id===id):null;if(n?.passwordLock&&verifiedLock!==unlockPermit){unlockNote(n);return;}savedFormatRange=null;createdInEditor=!n;activeId=n?.id||null;draft=n?structuredClone(n):{id:uid(),kind,items:[],attachments:[],pinned:false,color:'white',createdAt:Date.now()};selectedColor=draft.color||'white';$('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';const select=$('cfhNotesLabel');select.replaceChildren(new Option('No label',''),...labels().map(l=>new Option(l.name,l.id)));select.value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';$('cfhNotesEditor').hidden=false;requestAnimationFrame(fitNoteBody);document.body.classList.add('cfh-notes-editor-open');editorPanel();syncEditorViewport();lock();paint();renderChecklist();renderAttachments();$('cfhNotesDelete').hidden=!n;$('cfhNotesDelete').textContent=draft.deletedAt?'Delete permanently':'Delete';$('cfhNotesRestore').hidden=!draft.deletedAt;$('cfhNotesArchive').hidden=!!draft.deletedAt;$('cfhNotesArchive').replaceChildren(svg(draft.archived?'unarchive':'archive'));$('cfhNotesArchive').setAttribute('aria-label',draft.archived?'Unarchive note':'Archive note');$('cfhNotesEditorStatus').textContent=notesSync.getStatus();paintPin();if(n){captureNoteFlow();Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:select.value,reminder:$('cfhNotesReminder').value,color:selectedColor});}editorSnapshot=n?JSON.stringify(draft):null;noteHistory.select(draft.id,undoValue());updateUndoButtons();if(!id)setTimeout(()=>$('cfhNotesTitle').focus(),50);}
+
+function open(id,kind='text',verifiedLock=null){selection.clear();noteFind.close();if(draft&&!saveDraft())return;const n=id?read().find(x=>x.id===id):null;if(n?.passwordLock&&verifiedLock!==unlockPermit){unlockNote(n);return;}deferredRemote=false;savedFormatRange=null;createdInEditor=!n;activeId=n?.id||null;draft=n?structuredClone(n):{id:uid(),kind,items:[],attachments:[],pinned:false,color:'white',createdAt:Date.now()};selectedColor=draft.color||'white';$('cfhNotesTitle').value=draft.title||'';$('cfhNotesBody').value=draft.body||'';$('cfhNotesBodyAfter').value=draft.bodyAfter||'';const select=$('cfhNotesLabel');select.replaceChildren(new Option('No label',''),...labels().map(l=>new Option(l.name,l.id)));select.value=draft.labelId||'';$('cfhNotesReminder').value=draft.reminder||'';$('cfhNotesEditor').hidden=false;requestAnimationFrame(fitNoteBody);document.body.classList.add('cfh-notes-editor-open');editorPanel();syncEditorViewport();lock();paint();renderChecklist();renderAttachments();$('cfhNotesDelete').hidden=!n;$('cfhNotesDelete').textContent=draft.deletedAt?'Delete permanently':'Delete';$('cfhNotesRestore').hidden=!draft.deletedAt;$('cfhNotesArchive').hidden=!!draft.deletedAt;$('cfhNotesArchive').replaceChildren(svg(draft.archived?'unarchive':'archive'));$('cfhNotesArchive').setAttribute('aria-label',draft.archived?'Unarchive note':'Archive note');$('cfhNotesEditorStatus').textContent=notesSync.getStatus();paintPin();if(n){captureNoteFlow();Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:select.value,reminder:$('cfhNotesReminder').value,color:selectedColor});}editorSnapshot=n?JSON.stringify(draft):null;noteHistory.select(draft.id,undoValue());updateUndoButtons();if(!id)setTimeout(()=>$('cfhNotesTitle').focus(),50);}
+let deferredRemote=false;
 function applyRemoteNote(){
  if(!activeId||!draft||!editorSnapshot)return;
  const remote=read().find(n=>n.id===activeId);
  if(!remote)return; // Do not silently discard an open draft on remote deletion.
  const base=JSON.parse(editorSnapshot);
- if(JSON.stringify(remote)===editorSnapshot)return;
+ if(JSON.stringify(remote)===editorSnapshot){deferredRemote=false;return;}
+ const focused=document.activeElement;
+ if(focused&&$('cfhNotesEditor').contains(focused)&&(focused.matches('textarea,input[type=text],input:not([type]),[contenteditable=true]')||focused.closest('[contenteditable=true]'))){deferredRemote=true;return;}
+ deferredRemote=false;
  captureNoteFlow();
  Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:$('cfhNotesLabel').value,reminder:$('cfhNotesReminder').value,color:selectedColor});
  const next=mergeNote(base,draft,remote);
@@ -375,7 +383,7 @@ function applyRemoteNote(){
  }else if(field?.isConnected&&selection[0]!=null)field.setSelectionRange?.(...selection);
  colorScroll.scrollTop=scroll;
  editorSnapshot=JSON.stringify(remote);
- if(localDirty){scheduleSave();}else{editorSnapshot=JSON.stringify(draft);noteHistory.select(draft.id,undoValue());updateUndoButtons();}
+ if(localDirty){saveDraft(false);}else{editorSnapshot=JSON.stringify(draft);noteHistory.select(draft.id,undoValue());updateUndoButtons();}
 }
 function paint(){colorBox.style.removeProperty('--cfh-note-pin-color');$('cfhNotesEditorBox').style.background=colors[selectedColor]||'white';$('cfhNotesEditorBox').style.setProperty('--cfh-note-background',colors[selectedColor]||'#ffffff');document.querySelectorAll('.cfh-note-color').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.noteColor===selectedColor)));}
 function renderChecklist(){

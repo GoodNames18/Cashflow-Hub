@@ -59,3 +59,34 @@ test('concurrent edits merge independent checklist rows and independent fields',
  assert.equal(merged.items[0].checked,true);assert.equal(merged.items[1].text,'changed');assert.equal(merged.items[2].id,'3');
  remote.items[0].text='edited';assert.deepEqual(mergeNote(base,local,remote).items[0],{id:'1',text:'edited',checked:true});
 });
+
+test('typing saves locally without aliasing and uploads only the final entry after two seconds',async t=>{
+ const keys=['localStorage','navigator','window','document','setTimeout','clearTimeout','setInterval'];
+ const old=Object.fromEntries(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ const originalNow=Date.now;let now=10000;
+ t.after(()=>{Date.now=originalNow;for(const [k,d] of Object.entries(old)){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}});
+ Date.now=()=>now;
+ const define=(k,v)=>Object.defineProperty(globalThis,k,{value:v,writable:true,configurable:true});
+ let id=0,signal;const timers=new Map(),data=new Map(),rows=new Map(),writes=[];
+ const doc=new EventTarget();doc.hidden=false;
+ define('localStorage',{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)});
+ define('window',new EventTarget());define('document',doc);define('navigator',{onLine:true});
+ define('setTimeout',(fn,ms)=>{timers.set(++id,{fn,due:now+ms});return id;});define('clearTimeout',k=>timers.delete(k));define('setInterval',()=>{});
+ const advance=async ms=>{now+=ms;for(const [k,v] of [...timers])if(v.due<=now){timers.delete(k);v.fn();}await tick();};
+ const client={channel(){return {on(a,b,fn){signal=fn;return this;},subscribe(fn){fn('SUBSCRIBED');}};},from(){return {
+ async upsert(row){writes.push(structuredClone(row.payload));rows.set(row.id,row);signal({new:row});return {error:null};},
+ select(){return {eq(){return this;},order(){return this;},range:async()=>({data:[...rows.values()],error:null})};}
+ };}};
+ const sync=createNotesSync('typing',{changed(){},status(){},localMedia(){}});
+ sync.start(client,'owner');await advance(0);
+ const draft={id:'note',kind:'list',items:[{id:'r',text:'1,500',checked:false}]};
+ sync.saveNotes([draft],{typing:true});await advance(500);
+ draft.items[0].text='1,500 ';assert.equal(sync.read()[0].items[0].text,'1,500');
+ sync.saveNotes([draft],{typing:true});await advance(500);
+ draft.items[0].text='1,500 Vergel';sync.saveNotes([draft],{typing:true});
+ assert.equal(JSON.parse(data.get('typing:sync')).notes[0].items[0].text,'1,500 Vergel');
+ await advance(1999);assert.equal(writes.length,0);
+ await advance(1);assert.equal(writes.length,1);assert.equal(writes[0].items[0].text,'1,500 Vergel');
+ draft.items[0].text='1,500 Vergel paid';sync.saveNotes([draft],{typing:true});sync.flush();await advance(0);
+ assert.equal(writes.length,2);assert.equal(writes[1].items[0].text,'1,500 Vergel paid');
+});

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v381-realtime-notes';
+const CACHE_NAME = 'cashflow-hub-v382-debounced-notes';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

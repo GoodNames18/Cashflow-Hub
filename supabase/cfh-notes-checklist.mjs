@@ -393,7 +393,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
     timestamp.textContent=itemTimestamp(item);
     text.setAttribute('aria-description',timestamp.textContent);
    }
-   check.setAttribute('aria-label',(item.checked?'Uncheck ':'Complete ')+(item.text||'item'));queueFit();changed();};
+   check.setAttribute('aria-label',(item.checked?'Uncheck ':'Complete ')+(item.text||'item'));queueFit();changed(true);};
   let explicitNewline=false;
   text.addEventListener('compositionend',()=>text.oninput({inputType:'insertText'}));
   const split=()=>{

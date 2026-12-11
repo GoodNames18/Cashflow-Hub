@@ -48,7 +48,9 @@ export function createNotesSync(key,{changed,status,localMedia}){
   if(document.hidden){firstQueued=0;if(Object.keys(state.pending).length)void sync();return;}
   const now=Date.now();
   if(!firstQueued)firstQueued=now;
-  timer=setTimeout(()=>{firstQueued=0;void sync();},immediate?0:Math.min(150,Math.max(0,750-(now-firstQueued))));
+  const entries=Object.values(state.pending);
+  const wait=!needsPull&&entries.length?Math.max(0,Math.min(...entries.map(e=>e.notBefore||0))-now):0;
+  timer=setTimeout(()=>{firstQueued=0;void sync();},Math.max(wait,immediate?0:150));
  }
  function retry(){
   if(retryTimer||!navigator.onLine||document.hidden)return;
@@ -69,8 +71,8 @@ export function createNotesSync(key,{changed,status,localMedia}){
    return result.note;
   });
  }
- function saveNotes(notes){
-  notes=repairNotes(notes);
+ function saveNotes(notes,{typing=false}={}){
+  notes=repairNotes(structuredClone(notes));
   const before=new Map(state.notes.map(note=>[note.id,note]));
   const after=new Map(notes.map(note=>[note.id,note]));
   const pending={...state.pending};
@@ -79,7 +81,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
    if(canonical(old)===canonical(note))continue;
    const keep=new Set((note?.attachments||[]).map(media=>media.id));
    const removed=[...(pending[id]?.removed||[]),...(old?.attachments||[]).map(media=>media.id)];
-   pending[id]={base:pending[id]?.base??old??null,payload:note??null,removed:[...new Set(removed.filter(media=>!keep.has(media)))]};
+   pending[id]={base:pending[id]?.base??old??null,payload:note??null,notBefore:typing?Date.now()+2000:0,removed:[...new Set(removed.filter(media=>!keep.has(media)))]};
   }
   if(canonical(notes)===canonical(state.notes))return;
   commit({...state,notes,pending});
@@ -97,6 +99,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
   try{
    const table=()=>client.from('cfh_notes');
    for(const [id,entry] of Object.entries(state.pending)){
+    if(!document.hidden&&(entry.notBefore||0)>Date.now())continue;
     try{
      for(const media of entry.payload?.attachments||[]){
       if(uploaded.has(media.id))continue;
@@ -122,7 +125,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
    }
    if(!pull){
     report(Object.keys(state.pending).length||!navigator.onLine?'Sync pending':'Synced');
-    if(Object.keys(state.pending).length)retry();else retryDelay=1000;
+    if(Object.keys(state.pending).length){if(Object.values(state.pending).every(e=>(e.notBefore||0)>Date.now()))schedule();else retry();}else retryDelay=1000;
     return;
    }
    const epoch=remoteEpoch;
@@ -164,6 +167,11 @@ export function createNotesSync(key,{changed,status,localMedia}){
   read:()=>structuredClone(state.notes),
   getStatus:()=>lastStatus,
   saveNotes,
+  flush(){
+   const pending={...state.pending};
+   for(const [id,entry] of Object.entries(pending))if(entry.notBefore)pending[id]={...entry,notBefore:0};
+   commit({...state,pending});schedule(true);
+  },
   pref:name=>state.prefs[name],
   savePref(name,value){
    commit({...state,prefs:{...state.prefs,[name]:value},pending:{...state.pending,['@'+name]:{payload:value,removed:[]}}});
