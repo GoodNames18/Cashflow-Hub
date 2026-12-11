@@ -19,6 +19,9 @@ export function latestDividends(records){
  return [...map.values()];
 }
 export function dividendReceiptState(row,today){return row.status==='paid'?'paid':row.paymentDate<today?'overdue':row.paymentDate===today?'due':'expected';}
+// Display overdue estimates under Paid without creating a receipt or changing stored records.
+export function dividendHistoryTab(row,today){return row.status==='paid'||dividendReceiptState(row,today)==='overdue'?'paid':'upcoming';}
+export function dividendHistoryTotals(rows){return {confirmed:money(rows.filter(row=>row.status==='paid').reduce((sum,row)=>sum+dividendNet(row),0)),estimated:money(rows.filter(row=>row.status!=='paid').reduce((sum,row)=>sum+dividendNet(row),0))};}
 function validDate(value){return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;}
 export function confirmDividendReceipt(row,{amount,paidDate,reference='',tax},now=new Date()){
  validateRecord(row);

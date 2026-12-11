@@ -22,7 +22,7 @@ export function expectedAnnouncements(records,announcements,existing=[],today){
  const result=[],seen=new Set();
  for(const a of announcements){if(!a||!pseDateFromIso(a.exDate)||!pseDateFromIso(a.paymentDate)||!Number.isFinite(a.perShare)||a.perShare<=0||!/^https:\/\/edge\.pse\.com\.ph\/openDiscViewer\.do\?edge_no=[a-f0-9]{32}$/.test(a.url||''))continue;
  const byBroker=new Map();for(const r of records){if(r.kind!=='purchase'||r.asset!=='stock'||r.symbol!==a.symbol||!pseDateFromIso(r.date)||r.date>=a.exDate||r.date>today||!Number.isFinite(r.shares)||r.shares<=0)continue;byBroker.set(r.broker,(byBroker.get(r.broker)||0)+r.shares);}
- for(const [broker,shares]of byBroker){const key=a.key+'|'+broker;if(seen.has(key))continue;seen.add(key);
+ for(const [broker,shares]of byBroker){const key=a.key+'|'+broker,entitlement=[a.symbol,broker,a.exDate,a.paymentDate,a.perShare].join('|');if(seen.has(entitlement))continue;seen.add(entitlement);
  if(existing.some(r=>r.symbol===a.symbol&&r.broker===broker&&(r.announcementKey===a.key||(r.exDate===a.exDate&&r.paymentDate===a.paymentDate&&Math.abs(r.perShare-a.perShare)<1e-8)||(!r.exDate&&r.paymentDate===a.paymentDate&&Math.abs(r.perShare-a.perShare)<1e-8))))continue;
  result.push({id:'pse:'+key,recordId:'pse:'+key,kind:'dividend',asset:'stock',status:'upcoming',symbol:a.symbol,broker,shares,perShare:a.perShare,tax:0,exDate:a.exDate,recordDate:a.recordDate,paymentDate:a.paymentDate,announcementKey:a.key,sourceUrl:a.url,source:'PSE EDGE',grossEstimate:true,at:a.firstSeen||new Date().toISOString(),notes:'Automatically matched to recorded purchases before the ex-date. Gross estimate before withholding tax; confirm actual broker credit.'});
  }}return result;

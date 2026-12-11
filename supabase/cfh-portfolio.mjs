@@ -1,7 +1,7 @@
 import {numberValue} from './cfh-number-format.mjs';
 import {readOrderImage,warmOrderReader} from './cfh-order-ocr.mjs';
 import {expectedAnnouncements,mergeAnnouncements} from './cfh-market-announcements.mjs';
-import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt} from './cfh-dividend-receipts.mjs';
+import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,dividendHistoryTab,dividendHistoryTotals} from './cfh-dividend-receipts.mjs';
 import {mountCryptoNav} from './cfh-crypto-nav.mjs';
 import {holdingSortChoices,validHoldingSort,sortHoldings} from './cfh-portfolio-sort.mjs';
 import {resolvePurchaseFees} from './cfh-portfolio-fees.mjs';
@@ -367,12 +367,13 @@ function saveDividendReceipt(e){
 }
 function renderDividends(){
  const box=$('cfhPortfolioDividendList');if(!box)return;box.replaceChildren();
- const rows=currentDividends().filter(r=>r.status===dividendStatus).sort((a,b)=>dividendStatus==='upcoming'?a.paymentDate.localeCompare(b.paymentDate):(b.paidDate||b.paymentDate).localeCompare(a.paidDate||a.paymentDate));
- const total=document.createElement('p');total.className='cfh-dividend-list-total';total.textContent=(dividendStatus==='paid'?'Paid dividends · ':'Expected dividends · Net after tax · ')+peso(money(rows.reduce((sum,r)=>sum+dividendNet(r),0)));box.append(total);
+ const today=manilaToday(),rows=currentDividends().filter(r=>dividendHistoryTab(r,today)===dividendStatus).sort((a,b)=>dividendStatus==='upcoming'?a.paymentDate.localeCompare(b.paymentDate):(b.paidDate||b.paymentDate).localeCompare(a.paidDate||a.paymentDate));
+ const total=document.createElement('p');total.className='cfh-dividend-list-total';const totals=dividendHistoryTotals(rows);total.textContent=dividendStatus==='paid'?'Confirmed receipts · '+peso(totals.confirmed)+(totals.estimated?' · Estimated · '+peso(totals.estimated):''):'Expected dividends · Net after tax · '+peso(totals.estimated);box.append(total);
  const due=rows.filter(r=>['overdue','due'].includes(dividendReceiptState(r,manilaToday()))).length;
- if(dividendStatus==='upcoming'&&due){const reminder=document.createElement('p');reminder.className='cfh-dividend-receipt-reminder';reminder.setAttribute('role','status');reminder.textContent=due+' dividend payment'+(due===1?' needs':'s need')+' confirmation. Check your broker before confirming receipt.';box.append(reminder);}
+ if(due){const reminder=document.createElement('p');reminder.className='cfh-dividend-receipt-reminder';reminder.setAttribute('role','status');reminder.textContent=due+' dividend payment'+(due===1?' needs':'s need')+' confirmation. Check your broker before confirming receipt.';box.append(reminder);}
  for(const r of rows){
  if(dividendStatus==='paid'){
+  const estimated=r.status!=='paid';
   const item=document.createElement('details');item.className='cfh-dividend-card';
   const header=document.createElement('summary');header.className='cfh-dividend-header';
   const arrow=document.createElement('span');arrow.className='cfh-dividend-chevron';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';
@@ -383,16 +384,16 @@ function renderDividends(){
   const chips=document.createElement('div');chips.className='cfh-dividend-chips';
   const qty=document.createElement('span');qty.textContent=r.shares.toLocaleString('en-PH',{maximumFractionDigits:8})+' Qty';
   const rate=document.createElement('span');rate.textContent=peso(r.displayedRate??r.perShare)+' Dividend';chips.append(qty,rate);identity.append(broker);details.append(identity,chips);
-  const amount=document.createElement('strong');amount.className='cfh-dividend-total';amount.textContent=peso(dividendNet(r));header.append(arrow,details,amount);
+  const amount=document.createElement('strong');amount.className='cfh-dividend-total';amount.textContent=(estimated?'Est. ':'')+peso(dividendNet(r));header.append(arrow,details,amount);
   const body=document.createElement('div');body.className='cfh-dividend-body';
   const formatDate=value=>value?new Intl.DateTimeFormat('en-US',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z')):'—';
-  for(const [label,value] of [['Gross Amount',peso(r.grossAmount??r.shares*r.perShare)],['Withholding Tax',peso(r.tax||0)],['Net Received',peso(dividendNet(r))],['Quantity',r.shares.toLocaleString('en-PH',{maximumFractionDigits:8})],['Dividend Rate',peso(r.displayedRate??r.perShare)],['Ex-Date',formatDate(r.exDate)],[r.receivedNetAmount!==undefined?'Receipt Date':'Payment Date',formatDate(r.status==='paid'?(r.paidDate||r.paymentDate):r.paymentDate)]]){
+  for(const [label,value] of [['Gross Amount',peso(r.grossAmount??r.shares*r.perShare)],['Withholding Tax',peso(estimated?dividendBreakdown(r).tax:r.tax||0)],[estimated?'Estimated Net':'Net Received',peso(dividendNet(r))],['Quantity',r.shares.toLocaleString('en-PH',{maximumFractionDigits:8})],['Dividend Rate',peso(r.displayedRate??r.perShare)],['Ex-Date',formatDate(r.exDate)],[r.receivedNetAmount!==undefined?'Receipt Date':'Payment Date',formatDate(r.status==='paid'?(r.paidDate||r.paymentDate):r.paymentDate)]]){
    const row=document.createElement('div');row.className='cfh-dividend-detail-row';const key=document.createElement('span');key.textContent=label;const val=document.createElement('span');val.textContent=value;row.append(key,val);body.append(row);
   }
   if(r.receivedNetAmount!==undefined){for(const [label,value] of [['Scheduled Payment Date',formatDate(r.paymentDate)],['Expected Amount',peso(expectedDividendNet(r))],['Actually Received',peso(r.receivedNetAmount)],['Difference',(r.varianceAmount>0?'+':'')+peso(r.varianceAmount)],['Reference',r.reference||'—']]){const line=document.createElement('div');line.className='cfh-dividend-detail-row';const key=document.createElement('span'),val=document.createElement('span');key.textContent=label;val.textContent=value;line.append(key,val);body.append(line);}}
-  if(dividendStatus==='upcoming'){const badge=document.createElement('small');badge.className='cfh-dividend-receipt-state';const receiptState=dividendReceiptState(r,manilaToday());badge.textContent=receiptState==='overdue'?'Payment date passed · Confirm receipt':receiptState==='due'?'Payment due today · Confirm receipt':'Expected · Not yet confirmed';details.append(badge);}
+  if(estimated){const badge=document.createElement('small');badge.className='cfh-dividend-receipt-state';badge.textContent='Estimated — Double-check broker';details.append(badge);}
   item.append(header,body);
-  if(dividendStatus==='upcoming'){const paid=document.createElement('button');paid.type='button';paid.className='cfh-dividend-mark-paid';paid.textContent='Confirm Received';paid.onclick=()=>openDividendReceipt(r);body.append(paid);}
+  if(estimated){const note=document.createElement('p');note.className='cfh-dividend-receipt-state';note.textContent='Scheduled payment date passed. This is not a confirmed receipt. Double-check your broker and correct the actual amount, date and tax.';body.append(note);if(r.sourceUrl&&/^https:\/\/edge\.pse\.com\.ph\//.test(r.sourceUrl)){const link=document.createElement('a');link.href=r.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='PSE EDGE announcement ↗';body.append(link);}const paid=document.createElement('button');paid.type='button';paid.className='cfh-dividend-mark-paid';paid.textContent='Confirm / Correct Receipt';paid.onclick=()=>openDividendReceipt(r);body.append(paid);}
   box.append(item);continue;
  }
   const item=document.createElement('article');item.className='cfh-dividend-card cfh-dividend-calendar-card';

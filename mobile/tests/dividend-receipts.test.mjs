@@ -47,3 +47,15 @@ test('withholding rejects invalid, negative, excess and imprecise tax amounts',(
  for(const tax of ['', '-1','100.01','1.001','NaN'])assert.throws(()=>confirmDividendReceipt(pending,{amount:'90',tax,paidDate:'2026-10-20'},now),/withholding tax/);
  const noTax=confirmDividendReceipt(pending,{amount:'100',tax:'0',paidDate:'2026-10-20'},now);assert.equal(noTax.tax,0);assert.equal(noTax.expectedNetAmount,100);
 });
+
+test('past-date estimate appears under Paid without creating a confirmed receipt',async()=>{
+ const {dividendHistoryTab,dividendHistoryTotals}=await import('../../supabase/cfh-dividend-receipts.mjs');
+ const row={...pending,grossEstimate:true};
+ assert.equal(dividendHistoryTab(row,'2026-10-20'),'upcoming');
+ assert.equal(dividendHistoryTab(row,'2026-10-21'),'paid');
+ assert.equal(row.status,'upcoming');
+ assert.deepEqual(dividendHistoryTotals([row]),{confirmed:0,estimated:90});
+ const paid=confirmDividendReceipt(row,{amount:'89',paidDate:'2026-10-21'},now);
+ assert.equal(dividendHistoryTab(paid,'2026-10-21'),'paid');
+ assert.deepEqual(dividendHistoryTotals([paid]),{confirmed:89,estimated:0});
+});

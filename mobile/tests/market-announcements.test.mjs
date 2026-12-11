@@ -16,3 +16,8 @@ test('authoritative refresh removes cancelled future schedules but preserves unp
 test('foreign-currency or incomplete future announcements require review rather than silently reporting none',()=>{assert.equal(dividendScheduleIssues(html('USD 0.02'),'AREIT','2026-10-23').length,1);assert.equal(dividendScheduleIssues(html(),'AREIT','2026-10-23').length,0);assert.equal(dividendScheduleIssues(html('USD 0.02'),'AREIT','2027-01-01').length,0);});
 
 test('missed RCR payment is recovered per broker, never marked paid, and old unseen payments stay excluded',()=>{const r={...a,symbol:'RCR',key:'RCR|COMMON|2026-11-24|2026-12-02|0.124',perShare:.124,paymentDate:'2026-12-02'};const purchases=['COL','Maya','DragonFi'].map(b=>({...purchase(b,'2026-11-01',100),symbol:'RCR'}));const feed=mergeAnnouncements([],[r],'2026-12-07');assert.equal(feed.length,1);const rows=expectedAnnouncements(purchases,feed,[],'2026-12-07');assert.equal(rows.length,3);assert.ok(rows.every(x=>x.status==='upcoming'));assert.equal(expectedAnnouncements(purchases,feed,[{...rows[0],status:'paid'}],'2026-12-07').length,2);assert.equal(mergeAnnouncements([],[r],'2027-04-01').length,0);});
+
+test('recovered payments with equivalent entitlement but different source keys do not duplicate',()=>{
+ const records=[purchase('COL','2026-11-01',100),purchase('DragonFi','2026-11-09',100)];
+ assert.equal(expectedAnnouncements(records,[a,{...a,key:'duplicate-source-key'}],[],'2026-12-11').length,2);
+});
