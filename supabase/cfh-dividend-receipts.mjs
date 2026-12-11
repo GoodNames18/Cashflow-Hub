@@ -36,3 +36,9 @@ export function confirmDividendReceipt(row,{amount,paidDate,reference='',tax},no
  const confirmed={...row,...(breakdown?{tax:breakdown.tax}:{}),status:'paid',recordId:row.recordId||row.id,expectedNetAmount,receivedNetAmount,varianceAmount:money(receivedNetAmount-expectedNetAmount),paidDate,confirmedAt:now.toISOString(),reference:reference.trim(),verification:'user_confirmed'};
  validateRecord(confirmed);return confirmed;
 }
+
+// Confirmation time determines history order; original receipt and payment dates stay untouched.
+export function sortDividendHistory(rows,tab){
+ const key=r=>r.status==='paid'?(r.confirmedAt||r.paidDate||r.paymentDate):r.paymentDate;
+ return [...rows].sort((a,b)=>tab==='upcoming'?a.paymentDate.localeCompare(b.paymentDate):String(key(b)||'').localeCompare(String(key(a)||''))||String(b.recordId||b.id||'').localeCompare(String(a.recordId||a.id||'')));
+}

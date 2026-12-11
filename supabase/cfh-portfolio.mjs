@@ -1,7 +1,7 @@
 import {numberValue} from './cfh-number-format.mjs';
 import {readOrderImage,warmOrderReader} from './cfh-order-ocr.mjs';
 import {expectedAnnouncements,mergeAnnouncements} from './cfh-market-announcements.mjs';
-import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,dividendHistoryTab,dividendHistoryTotals} from './cfh-dividend-receipts.mjs';
+import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,dividendHistoryTab,dividendHistoryTotals,sortDividendHistory} from './cfh-dividend-receipts.mjs';
 import {mountCryptoNav} from './cfh-crypto-nav.mjs';
 import {holdingSortChoices,validHoldingSort,sortHoldings} from './cfh-portfolio-sort.mjs';
 import {resolvePurchaseFees} from './cfh-portfolio-fees.mjs';
@@ -349,11 +349,17 @@ function renderPurchases(box, editable=false){
 }
 function manilaToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
 function currentDividends(){const existing=latestDividends(state.rows);return [...existing,...expectedAnnouncements(state.rows,marketFeed.dividends,existing,manilaToday())];}
+function updateDividendReceiptViewport(){
+ const modal=$('cfhDividendReceiptModal');if(!modal||modal.hidden)return;
+ const viewport=window.visualViewport;
+ modal.style.setProperty('--receipt-height',(viewport?.height||window.innerHeight)+'px');
+ modal.style.setProperty('--receipt-top',(viewport?.offsetTop||0)+'px');
+}
 function openDividendReceipt(row){
  confirmationRecordId=row.recordId||row.id;const f=$('cfhDividendReceiptForm');f.reset();
  $('cfhDividendReceiptIdentity').textContent=row.symbol+' · '+row.broker;
  const breakdown=dividendBreakdown(row);$('cfhDividendReceiptGross').textContent=peso(breakdown.gross);f.elements.tax.value=breakdown.tax.toFixed(2);$('cfhDividendReceiptExpected').textContent=peso(breakdown.net);f.elements.amount.value=breakdown.net.toFixed(2);f.elements.paidDate.value=manilaToday();f.elements.paidDate.max=manilaToday();
- $('cfhDividendReceiptStatus').textContent=row.grossEstimate?'Estimated withholding tax is 10%. Adjust it to match your broker’s notice before confirming.':'';updateDividendReceipt();lockInvestmentBackground();$('cfhDividendReceiptModal').hidden=false;f.elements.amount.focus({preventScroll:true});
+ $('cfhDividendReceiptStatus').textContent=row.grossEstimate?'Estimated withholding tax is 10%. Adjust it to match your broker’s notice before confirming.':'';updateDividendReceipt();lockInvestmentBackground();$('cfhDividendReceiptModal').hidden=false;f.querySelector('.cfh-dividend-receipt-fields').scrollTop=0;updateDividendReceiptViewport();f.elements.amount.focus({preventScroll:true});
 }
 function updateDividendReceipt(event){
  const f=$('cfhDividendReceiptForm'),row=currentDividends().find(r=>(r.recordId||r.id)===confirmationRecordId);if(!row)return;
@@ -362,12 +368,12 @@ function updateDividendReceipt(event){
 }
 function saveDividendReceipt(e){
  e.preventDefault();const f=e.target,button=f.querySelector('[type=submit]');button.disabled=true;
- try{const row=currentDividends().find(r=>(r.recordId||r.id)===confirmationRecordId);if(!row)throw Error('Dividend record was not found.');const confirmed=confirmDividendReceipt(row,{amount:f.elements.amount.value.replace(/,/g,''),paidDate:f.elements.paidDate.value,reference:f.elements.reference.value,tax:f.elements.tax.value.replace(/,/g,'')});editingId=crypto.randomUUID();localSave({...confirmed,id:editingId});close('cfhDividendReceiptModal');confirmationRecordId=null;dividendStatus='paid';renderHistoryView();}
+ try{const row=currentDividends().find(r=>(r.recordId||r.id)===confirmationRecordId);if(!row)throw Error('Dividend record was not found.');const confirmed=confirmDividendReceipt(row,{amount:f.elements.amount.value.replace(/,/g,''),paidDate:f.elements.paidDate.value,reference:f.elements.reference.value,tax:f.elements.tax.value.replace(/,/g,'')});editingId=crypto.randomUUID();localSave({...confirmed,id:editingId});close('cfhDividendReceiptModal');confirmationRecordId=null;dividendStatus='paid';renderHistoryView();window.scrollTo({top:0,behavior:'instant'});}
  catch(error){$('cfhDividendReceiptStatus').textContent=error.message;}finally{button.disabled=false;}
 }
 function renderDividends(){
  const box=$('cfhPortfolioDividendList');if(!box)return;box.replaceChildren();
- const today=manilaToday(),rows=currentDividends().filter(r=>dividendHistoryTab(r,today)===dividendStatus).sort((a,b)=>dividendStatus==='upcoming'?a.paymentDate.localeCompare(b.paymentDate):(b.paidDate||b.paymentDate).localeCompare(a.paidDate||a.paymentDate));
+ const today=manilaToday(),rows=sortDividendHistory(currentDividends().filter(r=>dividendHistoryTab(r,today)===dividendStatus),dividendStatus);
  const total=document.createElement('p');total.className='cfh-dividend-list-total';const totals=dividendHistoryTotals(rows);total.textContent=dividendStatus==='paid'?'Confirmed receipts · '+peso(totals.confirmed)+(totals.estimated?' · Estimated · '+peso(totals.estimated):''):'Expected dividends · Net after tax · '+peso(totals.estimated);box.append(total);
  const due=rows.filter(r=>['overdue','due'].includes(dividendReceiptState(r,manilaToday()))).length;
  if(due){const reminder=document.createElement('p');reminder.className='cfh-dividend-receipt-reminder';reminder.setAttribute('role','status');reminder.textContent=due+' dividend payment'+(due===1?' needs':'s need')+' confirmation. Check your broker before confirming receipt.';box.append(reminder);}
@@ -669,6 +675,9 @@ export function mountPortfolio(){
  swipeSurface.addEventListener('click',e=>{if(Date.now()<sectionSwipeUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 
  mountMoney();
+ window.addEventListener('resize',updateDividendReceiptViewport);
+ window.visualViewport?.addEventListener('resize',updateDividendReceiptViewport);
+ window.visualViewport?.addEventListener('scroll',updateDividendReceiptViewport);
  $('cfhDividendReceiptForm').onsubmit=saveDividendReceipt;$('cfhDividendReceiptForm').oninput=updateDividendReceipt;for(const type of ['touchstart','touchmove','touchend','pointerdown','pointermove','pointerup'])$('cfhDividendReceiptModal').addEventListener(type,e=>e.stopPropagation(),{passive:true});
  $('cfhPortfolioDividendForm').onsubmit=saveDividend;
  $('cfhPortfolioDividendForm').oninput=updateDividendTotal;

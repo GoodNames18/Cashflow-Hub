@@ -59,3 +59,13 @@ test('past-date estimate appears under Paid without creating a confirmed receipt
  assert.equal(dividendHistoryTab(paid,'2026-10-21'),'paid');
  assert.deepEqual(dividendHistoryTotals([paid]),{confirmed:89,estimated:0});
 });
+
+test('newly confirmed historical receipt sorts first without altering payment dates',async()=>{
+ const {sortDividendHistory}=await import('../../supabase/cfh-dividend-receipts.mjs');
+ const old=confirmDividendReceipt(pending,{amount:'100',paidDate:'2026-10-20'},now);
+ const recent={...old,id:'recent',confirmedAt:'2026-10-23T09:00:00Z',paidDate:'2026-10-01'};
+ const legacy={...pending,id:'legacy',status:'paid',paymentDate:'2026-10-21'};
+ assert.deepEqual(sortDividendHistory([legacy,old,recent],'paid').map(r=>r.id),['recent',old.id,'legacy']);
+ assert.equal(recent.paymentDate,pending.paymentDate);
+ assert.deepEqual(sortDividendHistory([{...pending,id:'later',paymentDate:'2026-10-25'},pending],'upcoming').map(r=>r.id),[pending.id,'later']);
+});
