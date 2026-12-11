@@ -24,3 +24,19 @@ test('concurrent edits to a permanent space stay before its marker',()=>{
  const local={...base,items:[{id:'a',text:'100 Mak'},s]},remote={...base,items:[{id:'b',text:'200 Mak'},s]};
  assert.deepEqual(mergeNote(base,local,remote).items.map(i=>i.id),['a','b','s']);
 });
+
+test('directional permanent spaces insert new rows on the chosen side',()=>{
+ const up={id:'u',text:'[SpaceUp]',spaceMarker:true},down={id:'d',text:'[SpaceDown]',spaceMarker:true},divider={id:'line',divider:true,text:'---'};
+ const items=[up,divider,down],note={permanentSpace:true};
+ assert.ok(isSpaceMarker(up,note));assert.ok(isSpaceMarker(down,note));
+ for(const id of ['1','2'])insertAtSpace(items,up,{id:'u'+id,text:id});
+ for(const id of ['1','2'])insertAtSpace(items,down,{id:'d'+id,text:id});
+ assert.deepEqual(items.map(i=>i.id),['u1','u2','u','line','d','d2','d1']);
+});
+test('concurrent downward entries remain below marker and before next section',()=>{
+ const d={id:'d',text:'[SpaceDown]',spaceMarker:true},line={id:'line',divider:true,text:'---'};
+ const base={id:'n',permanentSpace:true,items:[d,line]};
+ const local={...base,items:[d,{id:'a',text:'100 Mak'},line]};
+ const remote={...base,items:[d,{id:'b',text:'200 Mak'},line]};
+ assert.deepEqual(mergeNote(base,local,remote).items.map(i=>i.id),['d','b','a','line']);
+});

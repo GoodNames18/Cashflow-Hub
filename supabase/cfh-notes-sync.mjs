@@ -1,3 +1,4 @@
+import {spaceDirection} from './cfh-notes-model.mjs';
 import {repairLegacyChecklist} from './cfh-notes-repair.mjs';
 const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)
  ?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
@@ -17,10 +18,15 @@ export function mergeNote(base,local,remote){
     const remoteOrder=[...r.keys()];
     for(const [idx,id] of remoteOrder.entries()){
      if(b.has(id)||l.has(id))continue;
-     const anchor=remoteOrder.slice(idx+1).find(next=>b.has(next)||l.has(next));
-     if(!anchor||!r.get(anchor)?.spaceMarker||!order.includes(anchor))continue;
+     const following=remoteOrder.slice(idx+1).find(next=>b.has(next)||l.has(next));
+     const preceding=remoteOrder.slice(0,idx).reverse().find(next=>b.has(next)||l.has(next));
+     const explicit=r.get(id)?.spaceAnchorId;
+     const down=explicit?spaceDirection(r.get(explicit))==='down':preceding&&r.get(preceding)?.spaceMarker&&spaceDirection(r.get(preceding))==='down';
+     const anchor=explicit||(down?preceding:following);
+     if(!anchor||!r.get(anchor)?.spaceMarker||!order.includes(anchor)||(!down&&spaceDirection(r.get(anchor))==='down'))continue;
      const at=order.indexOf(id);if(at>=0)order.splice(at,1);
-     order.splice(order.indexOf(anchor),0,id);
+     const atAnchor=order.indexOf(anchor);
+     if(down){let offset=1;while(offset+atAnchor<order.length&&remoteOrder.slice(remoteOrder.indexOf(anchor)+1,idx).includes(order[atAnchor+offset]))offset++;order.splice(atAnchor+offset,0,id);}else order.splice(atAnchor,0,id);
     }
    }
    result.items=[...new Set(order)].map(id=>mergeNote(b.get(id),l.get(id),r.get(id))).filter(Boolean);

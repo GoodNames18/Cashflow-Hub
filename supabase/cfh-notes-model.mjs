@@ -7,10 +7,11 @@ export function noteMatches(note,filter='all',query='',now=Date.now()){
 }
 export function compareNotes(a,b,sort='updated'){if(sort==='title')return String(a.passwordLock?'Locked note':a.title||a.body||'').localeCompare(String(b.passwordLock?'Locked note':b.title||b.body||''));return (Number(b[sort==='created'?'createdAt':'updatedAt'])||0)-(Number(a[sort==='created'?'createdAt':'updatedAt'])||0);}
 export function changeNoteState(note,action,now=Date.now()){const next={...note,updatedAt:now};if(action==='delete')next.deletedAt=now;else if(action==='restore')delete next.deletedAt;else if(action==='archive')next.archived=true;else if(action==='unarchive')next.archived=false;else throw Error('Unknown note action');return next;}
-export const isSpaceMarker=(item,note)=>note?.permanentSpace===true&&!item?.divider&&!item?.checked&&/^\s*\[space\]\s*$/i.test(item?.text||'');
+export const isSpaceMarker=(item,note)=>note?.permanentSpace===true&&!item?.divider&&!item?.checked&&/^\s*\[space(?:up|down)?\]\s*$/i.test(item?.text||'');
+export const spaceDirection=item=>/^\s*\[spacedown\]\s*$/i.test(item?.text||'')?'down':'up';
 export function insertAtSpace(items,marker,item){
  const index=items.indexOf(marker);if(index<0)return false;
- markChecklistCreated(items,item);items.splice(index,0,item);return true;
+ markChecklistCreated(items,item);if(marker.spaceMarker)item.spaceAnchorId=marker.id;items.splice(index+(spaceDirection(marker)==='down'?1:0),0,item);return true;
 }
 export function createChecklistItem(text,id){return {id:id(),text,checked:false,...(text.trim()?{createdAt:Date.now()}:{})};}
 export function checklistFromText(text,id=()=>crypto.randomUUID()){return String(text).split('\n').map(t=>t.trim()).filter(Boolean).map(text=>createChecklistItem(text,id));}
