@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v387-directional-spaces';
+const CACHE_NAME = 'cashflow-hub-v388-payment-adjustment';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

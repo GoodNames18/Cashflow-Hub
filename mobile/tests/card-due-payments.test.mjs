@@ -44,3 +44,11 @@ test('fixed due day supports schedules without statements and stays on the 5th',
  prefs['duplicate-card'].statementDay=25;
  assert.equal(read()('2027-02-05','export').length,1);
 });
+
+test('payment labels show actual paid, remaining or overpayment without redundant zero',()=>{
+ const {ctx:c}=fixture();c.formatPeso=n=>'₱'+Number(n).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const bill={amount:77125.79,payments:[{amount:69270},{amount:250},{amount:7850}]};
+ assert.equal(c.cfhBillPaymentLabels(bill).join(' · '),'Paid ₱77,370.00 · Overpayment ₱244.21');
+ assert.equal(c.cfhBillPaymentLabels({amount:100,payments:[{amount:100}]}).join(' · '),'Paid ₱100.00');
+ assert.equal(c.cfhBillPaymentLabels({amount:100,payments:[{amount:75}]}).join(' · '),'Paid ₱75.00 · Remaining ₱25.00');
+});

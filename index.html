@@ -3421,6 +3421,7 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
                   </label>
                 </div>
               </div>
+              <p id="testAddMoneySaveStatus" role="status" aria-live="polite" style="margin:4px 0;white-space:pre-wrap" hidden></p>
               <button id="testAddMoneySaveButton" type="button">SAVE ADJUSTMENT</button>
             </div>
           </div>
@@ -4149,11 +4150,17 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
       const bill=cfhCardBill(entry),payments=(bill.payments||[]).filter(payment=>payment.id!==id);
       return cfhSaveCardBill(entry,{payments,paid:false,reminderId:entry.id});
     }
+    function cfhBillPaymentLabels(bill){
+      const totals=cfhBillPaymentSummary(bill);
+      const paid='Paid '+formatPeso(totals.paid);
+      const balance=totals.credit>0?'Overpayment '+formatPeso(totals.credit):totals.remaining===0?'':'Remaining '+(totals.remaining==null?'—':formatPeso(totals.remaining));
+      return [paid,balance].filter(Boolean);
+    }
     function cfhRenderBillPayments(entry,host,changed=()=>cfhRenderBillPayments(entry,host)){
       host.replaceChildren();const bill=cfhCardBill(entry),totals=cfhBillPaymentSummary(bill);
       const title=document.createElement('strong');title.textContent='Payments';host.append(title);
       const summary=document.createElement('p');summary.className='cfh-bill-payment-summary';
-      summary.textContent='Paid '+formatPeso(totals.paid)+' · Remaining '+(totals.remaining==null?'—':formatPeso(totals.remaining))+(totals.credit?' · Overpayment '+formatPeso(totals.credit):'');host.append(summary);
+      summary.textContent=cfhBillPaymentLabels(bill).join(' · ');host.append(summary);
       for(const payment of [...(bill.payments||[])].sort((a,b)=>b.date.localeCompare(a.date))){
         const row=document.createElement('div');row.className='cfh-bill-payment-row';const text=document.createElement('span');text.textContent=cfhWeekdayDateText(payment.date)+' · '+formatPeso(payment.amount);
         const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove payment '+formatPeso(payment.amount)+' on '+payment.date);remove.onclick=()=>{if(confirm('Remove this payment? Total Due will stay unchanged.')&&cfhRemoveBillPayment(entry,payment.id))changed();};row.append(text,remove);host.append(row);
@@ -5006,8 +5013,10 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
           const bill=cfhCardBill(entry),past=bill.paid??(entry.cfhDisplayDate<cfhCalendarTodayKey());
           if(bill.amount!=null||past||bill.paid===false){
             const summary=document.createElement('small');summary.className='cfh-bill-amount';
-            summary.textContent=[past?'Paid':bill.paid===false&&entry.cfhDisplayDate<cfhCalendarTodayKey()?'Unpaid':'',bill.amount!=null?formatPeso(bill.amount):''].filter(Boolean).join(' ');
-            details.append(summary);if(bill.payments?.length){const remaining=document.createElement('small');remaining.className='cfh-bill-amount';remaining.textContent='Remaining '+formatPeso(cfhBillPaymentSummary(bill).remaining);details.append(remaining);}
+            if(bill.payments?.length){
+              const labels=cfhBillPaymentLabels(bill);summary.textContent=labels[0];details.append(summary);
+              if(labels[1]){const balance=document.createElement('small');balance.className='cfh-bill-amount';balance.textContent=labels[1];details.append(balance);}
+            }else{summary.textContent=[past?'Paid':bill.paid===false&&entry.cfhDisplayDate<cfhCalendarTodayKey()?'Unpaid':'',bill.amount!=null?formatPeso(bill.amount):''].filter(Boolean).join(' ');details.append(summary);}
           }
         }
         const notificationTime=cfhCardNotificationTime(entry);
@@ -7186,7 +7195,7 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
             if (next === field || next === details || (next && next.id === "testAddMoneySaveButton")) return;
             setTimeout(function() {
               if (document.activeElement === field || document.activeElement === details || document.activeElement === addMoneySaveButton) return;
-              saveTestAddMoneyField(field);
+              if (!testAdjustmentBatch && !addMoneyModal.hidden) saveTestAddMoneyField(field);
             }, 0);
           };
           field.addEventListener("blur", saveAfterLeavingRow);
@@ -7537,9 +7546,17 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
       if (totalTarget) totalTarget.textContent = formatPeso(total);
     }
 
+    var testAdjustmentBatch=false, testAdjustmentSaved=false;
+    var testAdjustmentPending=new Map();
+    function setAdjustmentStatus(message,kind){
+      setTestStatus(message,kind);
+      var status=document.getElementById("testAddMoneySaveStatus");
+      if(status){status.textContent=message;status.hidden=!message;status.style.color=kind==="error"?"#b91c1c":"";}
+    }
     function openTestAddMoneyModal() {
       var modal = document.getElementById("testAddMoneyModal");
-      if (!modal) return;
+      if (!modal || testAdjustmentBatch || testAdjustmentPending.size) return;
+      testAdjustmentSaved=false;setAdjustmentStatus("","preview");
       ["testAddMoneyCardInput", "testAddMoneyCashInput", "testAddMoneyGcashInput", "testAddMoneyEarnedInput"]
         .forEach(function(id) { var input = document.getElementById(id); if (input) input.value = ""; var details=document.getElementById(id.replace("Input","Description"));if(details)details.value=""; });
       updateTestAddMoneyModalValues();
@@ -7550,7 +7567,7 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
 
     function closeTestAddMoneyModal() {
       var modal = document.getElementById("testAddMoneyModal");
-      if (modal) modal.hidden = true;
+      if (modal && !testAdjustmentBatch && !testAdjustmentPending.size) modal.hidden = true;
     }
 
     function parseSignedBalanceAdjustment(input, label) {
@@ -7564,19 +7581,27 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
     }
 
     function saveTestAddMoneyFields() {
+      if(testAdjustmentBatch)return;
       var fields = ["testAddMoneyCardInput", "testAddMoneyCashInput", "testAddMoneyGcashInput", "testAddMoneyEarnedInput"]
         .map(function(id) { return document.getElementById(id); })
-        .filter(function(input) { return input && String(input.value || "").trim() && !input.disabled; });
-      if (!fields.length) { setTestStatus("No adjustments to save.", "preview"); return; }
-      function saveNext(index) {
-        if (index >= fields.length) { setTestStatus("✓ Adjustments saved.", "success"); return; }
-        saveTestAddMoneyField(fields[index], function(saved) { if (saved) saveNext(index + 1); });
+        .filter(function(input) { return input && (String(input.value || "").trim() || testAdjustmentPending.has(input)); });
+      if(!fields.length){if(testAdjustmentSaved){closeTestAddMoneyModal();}else setAdjustmentStatus("No adjustments to save.","preview");return;}
+      testAdjustmentBatch=true;
+      var button=document.getElementById("testAddMoneySaveButton");if(button)button.disabled=true;
+      function finish(success){
+        testAdjustmentBatch=false;if(button)button.disabled=false;
+        if(success){const unsaved=["testAddMoneyCardInput","testAddMoneyCashInput","testAddMoneyGcashInput","testAddMoneyEarnedInput"].some(id=>String(document.getElementById(id)?.value||"").trim());if(unsaved){setAdjustmentStatus("Additional adjustments are ready to save.","preview");return;}setAdjustmentStatus("✓ Adjustments saved.","success");closeTestAddMoneyModal();}
+      }
+      function saveNext(index){
+        if(index>=fields.length){finish(true);return;}
+        saveTestAddMoneyField(fields[index],function(saved){if(saved)saveNext(index+1);else finish(false);});
       }
       saveNext(0);
     }
 
     function saveTestAddMoneyField(input, onComplete) {
-      if (!input || input.disabled || input.dataset.saving === "true") { if (onComplete) onComplete(true); return; }
+      if(input&&testAdjustmentPending.has(input)){if(onComplete)testAdjustmentPending.get(input).push(onComplete);return;}
+      if (!input || input.disabled || input.dataset.saving === "true") { if (onComplete) onComplete(false); return; }
       var field = {
         testAddMoneyCardInput: { balance: "card", label: "Money on Card" },
         testAddMoneyCashInput: { balance: "cash", label: "Money on Hand" },
@@ -7600,7 +7625,7 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
           return;
         }
       } catch (error) {
-        setTestStatus("❌ " + error.message, "error");
+        setAdjustmentStatus("❌ " + error.message, "error");
         if (onComplete) onComplete(false);
         return;
       }
@@ -7609,10 +7634,12 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
         ? { action: "testEarnedAdjustment", amount: amount, description: description }
         : { action: "testBalanceAdjustment", adjustments: [{ balance: field.balance, amount: amount, description: description }] };
       var label = input.id === "testAddMoneyEarnedInput" ? "Total Earned" : field.label;
+      testAdjustmentPending.set(input,onComplete?[onComplete]:[]);
+      function complete(saved){var callbacks=testAdjustmentPending.get(input)||[];testAdjustmentPending.delete(input);callbacks.forEach(function(callback){callback(saved);});}
       input.dataset.saving = "true";
       input.disabled = true;
       if (descriptionInput) descriptionInput.disabled = true;
-      setTestStatus("Saving " + label + "...", "preview");
+      setAdjustmentStatus("Saving " + label + "...", "preview");
       jsonpRequest(params, function(result) {
         input.value = "";
         if (descriptionInput) descriptionInput.value = "";
@@ -7621,14 +7648,14 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
         delete input.dataset.saving;
         markTestDashboardLoaded_(result.dashboard);
         updateTestAddMoneyModalValues();
-        setTestStatus("✓ Recorded " + formatPeso(amount) + " " + label, "success");
-        if (onComplete) onComplete(true);
+        setAdjustmentStatus("✓ Recorded " + formatPeso(amount) + " " + label, "success");
+        testAdjustmentSaved=true;complete(true);
       }, function(error) {
         input.disabled = false;
         if (descriptionInput) descriptionInput.disabled = false;
         delete input.dataset.saving;
-        setTestStatus("❌ " + error.message, "error");
-        if (onComplete) onComplete(false);
+        setAdjustmentStatus("❌ " + error.message, "error");
+        complete(false);
       });
     }
 
