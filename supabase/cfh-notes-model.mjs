@@ -41,6 +41,28 @@ export function setChecklistText(item,text,now=Date.now(),items=[]){
  return item;
 }
 
+// Navigation history is separate from the nonblank entry order used by totals.
+export function ensureChecklistCreationOrder(items=[]){
+ let next=items.reduce((max,item)=>Math.max(max,Number(item.creationOrder)||0,Number(item.addedOrder)||0),0);
+ const assigned=new Set(items.map(item=>item.creationOrder).filter(Number.isFinite));
+ for(const item of items){
+  if(item.divider||Number.isFinite(item.creationOrder))continue;
+  const legacy=Number(item.addedOrder);
+  item.creationOrder=legacy>0&&!assigned.has(legacy)?legacy:++next;
+  assigned.add(item.creationOrder);
+ }
+}
+export function markChecklistCreated(items,item){
+ ensureChecklistCreationOrder(items);
+ item.creationOrder=items.reduce((max,row)=>Math.max(max,Number(row.creationOrder)||0),0)+1;
+ return item;
+}
+export function previousCreatedChecklist(items,item){
+ ensureChecklistCreationOrder(items);
+ const candidates=items.filter(other=>other.id!==item.id&&!other.divider);
+ const previous=candidates.filter(other=>other.creationOrder<item.creationOrder).sort((a,b)=>b.creationOrder-a.creationOrder)[0];
+ return previous||candidates.sort((a,b)=>a.creationOrder-b.creationOrder)[0]||null;
+}
 // Once assigned, row addition order survives dragging, editing and undo/redo.
 function nextChecklistOrder(items){return items.reduce((max,item)=>Math.max(max,Number(item.addedOrder)||0),0)+1;}
 export function ensureChecklistOrder(items=[]){

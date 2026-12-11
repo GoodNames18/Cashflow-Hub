@@ -53,3 +53,16 @@ test('concurrent additions with the same order keep a deterministic total after 
  assert.equal(nameTotals(items).get('b'),'Total ₱300');items.reverse();assert.equal(nameTotals(items).get('b'),'Total ₱300');
  items[0].createdAt=100;assert.equal(nameTotals(items).get('b'),'Total ₱300');items.reverse();assert.equal(nameTotals(items).get('b'),'Total ₱300');
 });
+
+test('Backspace chooses creation order across dividers and blank rows',async()=>{
+ const {ensureChecklistCreationOrder,previousCreatedChecklist,setChecklistText}=await import('../../supabase/cfh-notes-model.mjs');
+ const items=[{id:'1',text:'100 test',addedOrder:1},{id:'2',text:'200 ver',addedOrder:2},{id:'3',text:'300 xqc',addedOrder:3},{id:'d',divider:true,text:'==='},{id:'5',text:'1000 k',addedOrder:5},{id:'4',text:'540 1234',addedOrder:4},{id:'6',text:'342543 kfc',addedOrder:6}];
+ ensureChecklistCreationOrder(items);
+ setChecklistText(items[4],'',Date.now(),items);
+ setChecklistText(items[6],'',Date.now(),items);
+ assert.equal(previousCreatedChecklist(items,items[6]).id,'5');
+ assert.equal(previousCreatedChecklist(items,items[4]).id,'4');
+ const blank={id:'7',text:''};items.splice(1,0,blank);ensureChecklistCreationOrder(items);
+ assert.equal(previousCreatedChecklist(items,blank).id,'6');
+ assert.equal(blank.createdAt,undefined);
+});

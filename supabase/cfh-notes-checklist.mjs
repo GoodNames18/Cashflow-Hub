@@ -2,7 +2,7 @@ import {formatTextField} from './cfh-number-format.mjs';
 import {checklistMathResults} from './cfh-notes-math.mjs';
 import {nameTotals} from './cfh-notes-tools.mjs';
 import {applyNoteFormat,checklistRowColors} from './cfh-notes-content.mjs';
-import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder,isPinnedRow,stripPinTag} from './cfh-notes-model.mjs';
+import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder,ensureChecklistCreationOrder,markChecklistCreated,previousCreatedChecklist,isPinnedRow,stripPinTag} from './cfh-notes-model.mjs';
 
 const timestampFormat=new Intl.DateTimeFormat('en-PH',{
  month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
@@ -386,7 +386,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
     if(!item.text.trim()){fit(text);return;}
     const index=note.items.indexOf(blankFor),dividerRow=rowFor(blankFor);
     if(index<0||!dividerRow)return;
-    note.items.splice(index,0,item);
+    markChecklistCreated(note.items,item);note.items.splice(index,0,item);
     blankFor=null;delete row.dataset.blankFor;check.disabled=false;delete row.dataset.fixed;
     const liveGrip=makeGrip(item,row,false);grip.replaceWith(liveGrip);grip=liveGrip;
     insertBlank(note.items[index+1],dividerRow);
@@ -414,12 +414,12 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
     text.oninput({inputType:'insertText'});return;
    }
    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();split();}
-   else if(e.key==='Backspace'&&!text.value){e.preventDefault();if(!blankFor)remove(item);}
+   else if(e.key==='Backspace'&&!text.value){e.preventDefault();if(!blankFor)remove(item,true);}
   };
   const removeButton=document.createElement('button');removeButton.type='button';removeButton.className='cfh-check-remove';removeButton.textContent='×';removeButton.setAttribute('aria-label','Delete list item');removeButton.onpointerdown=e=>e.preventDefault();removeButton.onclick=()=>{if(!blankFor)remove(item);};
   text.onfocus=()=>{if(!textLocked(item)&&text.value!==item.text){text.value=item.text||'';text.setSelectionRange(text.value.length,text.value.length);}if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
    row.classList.remove('is-editing');paintRows();fit(text);
-   if(hasDivider()&&!item.pinned&&!item.divider&&!item.text.trim()&&row.isConnected&&!blankFor){
+   if(hasDivider()&&!item.pinned&&!item.divider&&!item.text.trim()&&row.isConnected&&!blankFor&&!Number.isFinite(item.creationOrder)){
     row.remove();
    }
   };
@@ -432,10 +432,10 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  }
  function render(current){
   endSwipe();cancelHold();cancelMove();blanks.clear();if(note!==current){manualBlankId=null;clearTimeout(checkRenderTimer);checkRenderTimer=null;}note=current;host.classList.toggle('is-pinned-timestamps',note?.showDateTime===true);host.replaceChildren();if(note?.kind!=='list'){addButton.hidden=true;return;}
-  note.items||=[];ensureChecklistOrder(note.items);const pending=document.createElement('div');pending.className='cfh-check-pending';
+  note.items||=[];ensureChecklistOrder(note.items);ensureChecklistCreationOrder(note.items);const pending=document.createElement('div');pending.className='cfh-check-pending';
   const divided=hasDivider();
   for(const item of note.items.filter(item=>!inCompleted(item))){
-   if(divided&&item.id!==manualBlankId&&!item.divider&&!item.pinned&&!item.text?.trim())continue;
+   if(divided&&item.id!==manualBlankId&&!item.divider&&!item.pinned&&!item.text?.trim()&&!Number.isFinite(item.creationOrder))continue;
    const row=makeRow(item);
    pending.append(row);
    if(item.divider)insertBlank(item,row);
@@ -447,24 +447,26 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   const completed=document.createElement('div');completed.id='cfhNotesCheckedItems';completed.hidden=!expanded;completed.className='cfh-check-completed';for(const item of checked)completed.append(makeRow(item));
   toggle.onclick=()=>{note.checkedExpanded=!expanded;changed();render(note);host.querySelector('.cfh-check-completed-toggle')?.focus({preventScroll:true});};host.append(toggle,completed);paintRows();
  }
- function remove(item){
+ function remove(item,byBackspace=false){
   if(textLocked(item))return;
-  const peers=note.items.filter(i=>!!inCompleted(i)===!!inCompleted(item)),index=peers.indexOf(item),next=peers[index+1]||peers[index-1];
+  const peers=note.items.filter(i=>!!inCompleted(i)===!!inCompleted(item)),index=peers.indexOf(item),next=byBackspace?previousCreatedChecklist(note.items,item):peers[index+1]||peers[index-1];
   const row=rowFor(item),refresh=item.divider||inCompleted(item);
+  if(byBackspace&&!next)return;
   note.items=note.items.filter(i=>i!==item);
-  if(refresh)render(note);else row?.remove();
-  queueFit();changed();if(next)focusItem(next);else addButton.focus();
+  if(byBackspace&&next&&inCompleted(next)&&note.checkedExpanded===false){note.checkedExpanded=true;render(note);}
+  else if(refresh)render(note);else row?.remove();
+  queueFit();changed();if(next){focusItem(next);if(byBackspace)rowFor(next)?.scrollIntoView({block:'nearest'});}else addButton.focus();
  }
  function add(after=null,text=''){
   if(!note||note.kind!=='list')return;
   if(!text&&hasDivider()){
    const start=after?note.items.indexOf(after)+1:0;
    const divider=note.items.slice(start).find(item=>item.divider);
-   if(divider){focusItem(blanks.get(divider.id));return;}
+   if(divider){const item=blanks.get(divider.id);if(item){markChecklistCreated(note.items,item);note.items.splice(note.items.indexOf(divider),0,item);manualBlankId=item.id;changed();render(note);focusItem(item,false);}return;}
   }
-  note.items||=[];const item=createChecklistItem(text,id),index=after?note.items.indexOf(after):-1;
+  note.items||=[];ensureChecklistCreationOrder(note.items);const item=markChecklistCreated(note.items,createChecklistItem(text,id)),index=after?note.items.indexOf(after):-1;
   if(!text)manualBlankId=item.id;
-  if(index>=0)note.items.splice(index+1,0,item);else note.items.push(item);changed();render(note);focusItem(item,false);
+  if(index>=0)note.items.splice(index+1,0,item);else note.items.push(item);ensureChecklistCreationOrder(note.items);changed();render(note);focusItem(item,false);
  }
  addButton.onclick=()=>add();
  window.addEventListener('pointermove',e=>{if(moving?.pointer===e.pointerId){e.preventDefault();place(e.clientX,e.clientY);}},{passive:false});
