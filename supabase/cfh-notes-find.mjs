@@ -1,3 +1,4 @@
+import {isSpaceMarker} from './cfh-notes-model.mjs';
 import {findNoteMatches,nameTotals} from './cfh-notes-tools.mjs';
 import {noteContent,applyNoteFormat} from './cfh-notes-content.mjs';
 import {noteMathResults} from './cfh-notes-math.mjs';
@@ -50,7 +51,7 @@ export function createNoteFind(editor,{getNote,saveNote,closePanels,loadMedia}){
   input.type='search';input.placeholder='Find in note';input.setAttribute('aria-label','Find in note');input.enterKeyHint='search';status.setAttribute('role','status');
   const s={area,toolbar,toolbarHidden,hidden,scroll,mirror,bar,urls:new Map()};session=s;
   let matches=[],marks=new Map(),index=0,checkedExpanded=note.checkedExpanded!==false;
-  const pending=(note.items||[]).filter(item=>!inCompleted(item)),checked=(note.items||[]).filter(inCompleted);
+  const pending=(note.items||[]).filter(item=>!inCompleted(item)&&!isSpaceMarker(item,note)),checked=(note.items||[]).filter(inCompleted);
   function media(attachment,tag){
    const element=node(tag);if(tag==='img')element.alt=attachment.name||'Note image';else element.controls=true;
    let value=s.urls.get(attachment.id);
@@ -90,7 +91,7 @@ export function createNoteFind(editor,{getNote,saveNote,closePanels,loadMedia}){
    const title=node('h2');appendText(title,note.title||'',matches.filter(m=>m.type==='title'));mirror.append(title);
    for(const attachment of note.attachments||[])if(attachment.type==='image')mirror.append(media(attachment,'img'));
    if(note.kind==='list'){
-    const totals=nameTotals(note.items);
+    const totals=nameTotals(note.items,note.matchFirstName===true);
     function row(item,host=mirror){
      const line=node('div','cfh-note-find-row'+(item.checked?' is-checked':'')),check=node('input'),text=node('div','cfh-note-find-row-text');
      check.type='checkbox';check.checked=!!item.checked;check.disabled=true;check.tabIndex=-1;check.setAttribute('aria-label',item.checked?'Checked item':'Unchecked item');

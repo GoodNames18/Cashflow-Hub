@@ -2,7 +2,7 @@ import {formatTextField} from './cfh-number-format.mjs';
 import {checklistMathResults} from './cfh-notes-math.mjs';
 import {nameTotals} from './cfh-notes-tools.mjs';
 import {applyNoteFormat,checklistRowColors} from './cfh-notes-content.mjs';
-import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder,ensureChecklistCreationOrder,markChecklistCreated,previousCreatedChecklist,isPinnedRow,stripPinTag} from './cfh-notes-model.mjs';
+import {createChecklistItem,reorderVisibleNotes,setChecklistText,ensureChecklistOrder,ensureChecklistCreationOrder,markChecklistCreated,previousCreatedChecklist,isPinnedRow,stripPinTag,isSpaceMarker,insertAtSpace} from './cfh-notes-model.mjs';
 
 const timestampFormat=new Intl.DateTimeFormat('en-PH',{
  month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
@@ -156,10 +156,12 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    button.onclick=()=>{menu.close();if(apply){apply();changed();render(note);}};
    menu.append(button);
   }
-  if(!textLocked(item)&&!positionLocked(item))action(item.divider?'Remove divider':'Make divider',()=>{
+  if(isSpaceMarker(item,note))action('Remove permanent space',()=>{note.items=note.items.filter(row=>row!==item);});
+  else if(!textLocked(item)&&!positionLocked(item))action(item.divider?'Remove divider':'Make divider',()=>{
    if(item.divider)delete item.divider;
    else item.divider=true;
   });
+  if(note.permanentSpace===true&&!item.text?.trim()&&!textLocked(item)&&!positionLocked(item))action('Make permanent space',()=>{item.text='[Space]';item.spaceMarker=true;delete item.createdAt;delete item.addedOrder;delete item.creationOrder;});
   action('Cancel');
   document.body.append(menu);rowMenu=menu;
   menu.addEventListener('close',()=>{if(rowMenu===menu)rowMenu=null;menu.remove();});
@@ -169,7 +171,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  host.addEventListener('pointerdown',e=>{
   if(e.button!==0||!e.isPrimary||e.target.tagName!=='TEXTAREA')return;
   const row=e.target.closest('[data-check-id]');
-  const item=note?.items?.find(item=>item.id===row?.dataset.checkId);
+  const item=note?.items?.find(item=>item.id===row?.dataset.checkId||item.id===row?.dataset.blankFor&&isSpaceMarker(item,note));
   if(!item)return;
   cancelHold();
   hold={pointer:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
@@ -189,7 +191,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   if(e.touches.length!==1){cancelHold();return;}
   const field=e.target.closest('textarea');
   const row=field?.closest('[data-check-id]');
-  const item=note?.items?.find(item=>item.id===row?.dataset.checkId);
+  const item=note?.items?.find(item=>item.id===row?.dataset.checkId||item.id===row?.dataset.blankFor&&isSpaceMarker(item,note));
   if(!item)return;
   cancelHold();
   const touch=e.touches[0];
@@ -207,7 +209,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  host.addEventListener('keydown',e=>{
   if(e.key!=='ContextMenu'&&!(e.shiftKey&&e.key==='F10'))return;
   const row=e.target.closest('[data-check-id]');
-  const item=note?.items?.find(item=>item.id===row?.dataset.checkId);
+  const item=note?.items?.find(item=>item.id===row?.dataset.checkId||item.id===row?.dataset.blankFor&&isSpaceMarker(item,note));
   if(item){e.preventDefault();showRowMenu(item);}
  });
  function moveGroup(row){
@@ -216,6 +218,12 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   rows.push(row);
   for(let next=row.nextElementSibling;next&&!next.dataset.fixed;next=next.nextElementSibling)rows.push(next);
   return rows;
+ }
+ function spaceRow(marker){
+  const item={id:id(),text:'',checked:false};
+  const row=makeRow(item,marker);row.dataset.spaceMarker='true';
+  row.querySelector('textarea').setAttribute('aria-label','Permanent blank checklist space');
+  blanks.set(marker.id,item);return row;
  }
  function insertBlank(divider,dividerRow){
   const item={id:id(),text:'',checked:false};
@@ -336,7 +344,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   }
   return grip;
  }
- function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:stripPinTag(checklistRowColors([item],palette,'').rows.get(item.id).text)}));const calculations=showChecklistTotals(note)?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=showChecklistTotals(note)?nameTotals(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
+ function refreshTotals(){const cleanItems=note?.items?.map(item=>({...item,text:stripPinTag(checklistRowColors([item],palette,'').rows.get(item.id).text)}));const calculations=showChecklistTotals(note)?checklistMathResults(cleanItems):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const output=row.querySelector('.cfh-check-math-result'),field=row.querySelector('textarea'),values=calculations.get(row.dataset.checkId)||[];if(!output||!field)continue;output.textContent=values.map(v=>v.text).join(' · ');output.hidden=!values.length;if(values.length){const font=getComputedStyle(field).font,key=field.value+'|'+font;if(field.dataset.mathMeasured===key)continue;field.dataset.mathMeasured=key;const measure=document.createElement('span');measure.textContent=field.value;measure.style.cssText='position:fixed;visibility:hidden;white-space:pre;font:'+font;document.body.append(measure);const width=Math.max(24,measure.getBoundingClientRect().width+4);measure.remove();field.style.flex='0 1 '+width+'px';field.style.width=width+'px';field.style.maxWidth='100%';}else{delete field.dataset.mathMeasured;field.style.removeProperty('flex');field.style.removeProperty('width');field.style.removeProperty('max-width');}}const totals=showChecklistTotals(note)?nameTotals(cleanItems,note.matchFirstName===true):new Map();for(const row of host.querySelectorAll('[data-check-id]')){const label=row.querySelector('.cfh-check-name-total');if(label){label.textContent=totals.get(row.dataset.checkId)||'';label.hidden=!label.textContent;}}}
  function makeRow(item,blankFor=null){
   const row=document.createElement('div');row.className='cfh-note-check-row'+(item.checked?' is-checked':'');row.dataset.checkId=item.id;if(blankFor)row.dataset.blankFor=blankFor.id;
   const fixed=!!(positionLocked(item)||item.divider||blankFor);
@@ -410,15 +418,21 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    text.setAttribute('aria-description',timestamp.textContent);
    if(blankFor){
     if(!item.text.trim()){fit(text);return;}
-    const index=note.items.indexOf(blankFor),dividerRow=rowFor(blankFor);
-    if(index<0||!dividerRow)return;
-    markChecklistCreated(note.items,item);note.items.splice(index,0,item);
-    blankFor=null;delete row.dataset.blankFor;check.disabled=false;delete row.dataset.fixed;
+    const anchor=blankFor,permanent=isSpaceMarker(anchor,note),dividerRow=rowFor(anchor);
+    if(!permanent&&!dividerRow)return;
+    if(!insertAtSpace(note.items,anchor,item))return;
+    blankFor=null;delete row.dataset.blankFor;delete row.dataset.spaceMarker;check.disabled=false;delete row.dataset.fixed;
+    row.classList.add('is-editing');text.setAttribute('aria-label','List item');
     const liveGrip=makeGrip(item,row,false);grip.replaceWith(liveGrip);grip=liveGrip;
-    insertBlank(note.items[index+1],dividerRow);
+    if(permanent)row.after(spaceRow(anchor));else insertBlank(anchor,dividerRow);
     timestamp.textContent=itemTimestamp(item);
     text.setAttribute('aria-description',timestamp.textContent);
    }
+   if(!event.isComposing&&isSpaceMarker(item,note)&&!textLocked(item)&&!positionLocked(item)){
+    item.spaceMarker=true;delete item.createdAt;delete item.addedOrder;delete item.creationOrder;
+    const replacement=spaceRow(item);row.replaceWith(replacement);changed();replacement.querySelector('textarea').focus({preventScroll:true});return;
+   }
+   if(item.spaceMarker){delete item.spaceMarker;}
    check.setAttribute('aria-label',(item.checked?'Uncheck ':'Complete ')+(item.text||'item'));queueFit();changed(true);};
   let explicitNewline=false;
   text.addEventListener('compositionend',()=>text.oninput({inputType:'insertText'}));
@@ -458,13 +472,14 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  }
  function render(current){
   endSwipe();cancelHold();cancelMove();blanks.clear();if(note!==current){manualBlankId=null;clearTimeout(checkRenderTimer);checkRenderTimer=null;}note=current;host.classList.toggle('is-pinned-timestamps',note?.showDateTime===true);host.replaceChildren();if(note?.kind!=='list'){addButton.hidden=true;return;}
-  note.items||=[];ensureChecklistOrder(note.items);ensureChecklistCreationOrder(note.items);const pending=document.createElement('div');pending.className='cfh-check-pending';
+  note.items||=[];for(const item of note.items){if(isSpaceMarker(item,note)){item.spaceMarker=true;delete item.createdAt;delete item.addedOrder;delete item.creationOrder;}else if(item.spaceMarker)delete item.spaceMarker;}ensureChecklistOrder(note.items);ensureChecklistCreationOrder(note.items);const pending=document.createElement('div');pending.className='cfh-check-pending';
   const divided=hasDivider();
   for(const item of note.items.filter(item=>!inCompleted(item))){
    if(divided&&item.id!==manualBlankId&&!item.divider&&!item.pinned&&!item.text?.trim()&&!Number.isFinite(item.creationOrder))continue;
+   if(isSpaceMarker(item,note)){pending.append(spaceRow(item));continue;}
    const row=makeRow(item);
    pending.append(row);
-   if(item.divider)insertBlank(item,row);
+   if(item.divider&&!isSpaceMarker(note.items[note.items.indexOf(item)-1],note))insertBlank(item,row);
   }
   addButton.hidden=!!divided;host.append(pending,addButton);paintRows();
   const checked=note.items.filter(inCompleted);if(!checked.length)return;
@@ -475,7 +490,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  }
  function remove(item,byBackspace=false){
   if(textLocked(item))return;
-  const peers=note.items.filter(i=>!!inCompleted(i)===!!inCompleted(item)),index=peers.indexOf(item),next=byBackspace?previousCreatedChecklist(note.items,item):peers[index+1]||peers[index-1];
+  const peers=note.items.filter(i=>!isSpaceMarker(i,note)&&!!inCompleted(i)===!!inCompleted(item)),index=peers.indexOf(item),next=byBackspace?previousCreatedChecklist(note.items,item):peers[index+1]||peers[index-1];
   const row=rowFor(item),refresh=item.divider||inCompleted(item);
   if(byBackspace&&!next)return;
   note.items=note.items.filter(i=>i!==item);
@@ -485,10 +500,12 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  }
  function add(after=null,text=''){
   if(!note||note.kind!=='list')return;
+  const next=after&&note.items[note.items.indexOf(after)+1];
+  if(!text&&isSpaceMarker(next,note)){focusItem(blanks.get(next.id),false);return;}
   if(!text&&hasDivider()){
    const start=after?note.items.indexOf(after)+1:0;
    const divider=note.items.slice(start).find(item=>item.divider);
-   if(divider){const item=blanks.get(divider.id);if(item){markChecklistCreated(note.items,item);note.items.splice(note.items.indexOf(divider),0,item);manualBlankId=item.id;changed();render(note);focusItem(item,false);}return;}
+   if(divider){const marker=note.items[note.items.indexOf(divider)-1];if(isSpaceMarker(marker,note)){focusItem(blanks.get(marker.id),false);return;}const item=blanks.get(divider.id);if(item){markChecklistCreated(note.items,item);note.items.splice(note.items.indexOf(divider),0,item);manualBlankId=item.id;changed();render(note);focusItem(item,false);}return;}
   }
   note.items||=[];ensureChecklistCreationOrder(note.items);const item=markChecklistCreated(note.items,createChecklistItem(text,id)),index=after?note.items.indexOf(after):-1;
   if(!text)manualBlankId=item.id;
@@ -504,7 +521,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  function refreshChecks(ids){
   for(const id of ids){
    const item=note?.items?.find(item=>item.id===id);let row=item&&rowFor(item);
-   if(!row&&item&&!inCompleted(item)){row=makeRow(item);host.querySelector('.cfh-check-pending')?.append(row);}
+   if(!row&&item&&!inCompleted(item)&&!isSpaceMarker(item,note)){row=makeRow(item);host.querySelector('.cfh-check-pending')?.append(row);}
    if(!row)continue;
    if(!inCompleted(item)&&row.closest('.cfh-check-completed')&&!row.contains(document.activeElement))host.querySelector('.cfh-check-pending')?.append(row);
    const check=row.querySelector('input[type=checkbox]'),text=row.querySelector('textarea');

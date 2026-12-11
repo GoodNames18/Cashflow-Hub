@@ -1,5 +1,5 @@
 export function noteMatches(note,filter='all',query='',now=Date.now()){
- const q=query.trim().toLocaleLowerCase();if(q&&(note.passwordLock||!`${note.title||''} ${note.body||''} ${note.bodyAfter||''} ${(note.items||[]).map(i=>i.text).join(' ')}`.toLocaleLowerCase().includes(q)))return false;
+ const q=query.trim().toLocaleLowerCase();if(q&&(note.passwordLock||!`${note.title||''} ${note.body||''} ${note.bodyAfter||''} ${(note.items||[]).filter(i=>!isSpaceMarker(i,note)).map(i=>i.text).join(' ')}`.toLocaleLowerCase().includes(q)))return false;
  if(filter==='deleted')return !!note.deletedAt;if(note.deletedAt)return false;
  if(filter==='archive')return !!note.archived;if(note.archived)return false;
  if(filter==='reminders')return !!note.reminder;if(filter==='pinned')return !!note.pinned;
@@ -7,6 +7,11 @@ export function noteMatches(note,filter='all',query='',now=Date.now()){
 }
 export function compareNotes(a,b,sort='updated'){if(sort==='title')return String(a.passwordLock?'Locked note':a.title||a.body||'').localeCompare(String(b.passwordLock?'Locked note':b.title||b.body||''));return (Number(b[sort==='created'?'createdAt':'updatedAt'])||0)-(Number(a[sort==='created'?'createdAt':'updatedAt'])||0);}
 export function changeNoteState(note,action,now=Date.now()){const next={...note,updatedAt:now};if(action==='delete')next.deletedAt=now;else if(action==='restore')delete next.deletedAt;else if(action==='archive')next.archived=true;else if(action==='unarchive')next.archived=false;else throw Error('Unknown note action');return next;}
+export const isSpaceMarker=(item,note)=>note?.permanentSpace===true&&!item?.divider&&!item?.checked&&/^\s*\[space\]\s*$/i.test(item?.text||'');
+export function insertAtSpace(items,marker,item){
+ const index=items.indexOf(marker);if(index<0)return false;
+ markChecklistCreated(items,item);items.splice(index,0,item);return true;
+}
 export function createChecklistItem(text,id){return {id:id(),text,checked:false,...(text.trim()?{createdAt:Date.now()}:{})};}
 export function checklistFromText(text,id=()=>crypto.randomUUID()){return String(text).split('\n').map(t=>t.trim()).filter(Boolean).map(text=>createChecklistItem(text,id));}
 export function removeLabel(notes,labelId){return notes.map(n=>n.labelId===labelId?{...n,labelId:''}:n);}
@@ -46,7 +51,7 @@ export function ensureChecklistCreationOrder(items=[]){
  let next=items.reduce((max,item)=>Math.max(max,Number(item.creationOrder)||0,Number(item.addedOrder)||0),0);
  const assigned=new Set(items.map(item=>item.creationOrder).filter(Number.isFinite));
  for(const item of items){
-  if(item.divider||Number.isFinite(item.creationOrder))continue;
+  if(item.divider||item.spaceMarker||Number.isFinite(item.creationOrder))continue;
   const legacy=Number(item.addedOrder);
   item.creationOrder=legacy>0&&!assigned.has(legacy)?legacy:++next;
   assigned.add(item.creationOrder);
@@ -59,7 +64,7 @@ export function markChecklistCreated(items,item){
 }
 export function previousCreatedChecklist(items,item){
  ensureChecklistCreationOrder(items);
- const candidates=items.filter(other=>other.id!==item.id&&!other.divider);
+ const candidates=items.filter(other=>other.id!==item.id&&!other.divider&&!other.spaceMarker);
  const previous=candidates.filter(other=>other.creationOrder<item.creationOrder).sort((a,b)=>b.creationOrder-a.creationOrder)[0];
  return previous||candidates.sort((a,b)=>a.creationOrder-b.creationOrder)[0]||null;
 }
@@ -67,7 +72,7 @@ export function previousCreatedChecklist(items,item){
 function nextChecklistOrder(items){return items.reduce((max,item)=>Math.max(max,Number(item.addedOrder)||0),0)+1;}
 export function ensureChecklistOrder(items=[]){
  let next=nextChecklistOrder(items);
- const missing=items.filter(item=>item.text?.trim()&&!Number.isFinite(item.addedOrder));
+ const missing=items.filter(item=>item.text?.trim()&&!item.spaceMarker&&!Number.isFinite(item.addedOrder));
  missing.sort((a,b)=>(Number(a.createdAt)||0)-(Number(b.createdAt)||0));
  for(const item of missing)item.addedOrder=next++;
 }

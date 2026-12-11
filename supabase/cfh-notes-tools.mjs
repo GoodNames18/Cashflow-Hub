@@ -1,4 +1,4 @@
-import {ensureChecklistOrder} from './cfh-notes-model.mjs';
+import {ensureChecklistOrder,isSpaceMarker} from './cfh-notes-model.mjs';
 import {noteContent,contentText} from './cfh-notes-content.mjs';
 const money=new Intl.NumberFormat('en-PH',{maximumFractionDigits:2});
 export function parseNameAmount(text){
@@ -8,23 +8,23 @@ export function parseNameAmount(text){
  const name=match[3].trim().replace(/\s+/g,' ');
  return Number.isSafeInteger(amount)?{amount,name,key:name.toLocaleLowerCase('en-PH')}:null;
 }
-export function nameTotals(items){
+export function nameTotals(items,matchFirstName=false){
  const ordered=(items||[]).map(item=>({...item}));ensureChecklistOrder(ordered);
  const groups=new Map();
- for(const item of ordered){if(item.checked||item.divider)continue;const parsed=parseNameAmount(item.text);if(!parsed||parsed.key==='load')continue;
-  const group=groups.get(parsed.key)||{cents:0,count:0,item,at:-Infinity};group.cents+=parsed.amount;group.count++;
+ for(const item of ordered){if(item.checked||item.divider)continue;const parsed=parseNameAmount(item.text);if(!parsed||parsed.key==='load')continue;const key=matchFirstName?parsed.key.split(/\s+/)[0]:parsed.key;if(key==='load')continue;
+  const group=groups.get(key)||{cents:0,count:0,item,at:-Infinity};group.cents+=parsed.amount;group.count++;
   const at=item.addedOrder,time=Number(item.createdAt)||0,previousTime=Number(group.item.createdAt)||0;
-  if(at>group.at||(at===group.at&&(time>previousTime||(time===previousTime&&String(item.id)>String(group.item.id))))){group.item=item;group.at=at;}groups.set(parsed.key,group);
+  if(at>group.at||(at===group.at&&(time>previousTime||(time===previousTime&&String(item.id)>String(group.item.id))))){group.item=item;group.at=at;}groups.set(key,group);
  }
  return new Map([...groups.values()].filter(g=>g.count>1&&Number.isSafeInteger(g.cents)).map(g=>[g.item.id,'Total ₱'+money.format(g.cents/100)]));
 }
 export function noteShareText(note){
- const totals=nameTotals(note.items),lines=note.kind==='list'?(note.items||[]).filter(i=>!i.checked&&i.text?.trim()).map(i=>i.divider?'────────':i.text+(totals.has(i.id)?' ('+totals.get(i.id)+')':'')):[contentText(noteContent(note))];
+ const totals=nameTotals(note.items,note.matchFirstName===true),lines=note.kind==='list'?(note.items||[]).filter(i=>!i.checked&&i.text?.trim()&&!isSpaceMarker(i,note)).map(i=>i.divider?'────────':i.text+(totals.has(i.id)?' ('+totals.get(i.id)+')':'')):[contentText(noteContent(note))];
  return [note.title,...lines].filter(Boolean).join('\n');
 }
 export function findNoteMatches(note,query){
  query=String(query).trim().toLocaleLowerCase();if(!query)return [];
- const fields=[{type:'title',text:note.title||''},...(note.kind==='list'?(note.items||[]).map(i=>({type:'item',id:i.id,text:i.text||''})): [{type:'body',text:contentText(noteContent(note))}])];
+ const fields=[{type:'title',text:note.title||''},...(note.kind==='list'?(note.items||[]).filter(i=>!isSpaceMarker(i,note)).map(i=>({type:'item',id:i.id,text:i.text||''})): [{type:'body',text:contentText(noteContent(note))}])];
  const matches=[];for(const field of fields){const value=field.text.toLocaleLowerCase();let start=0;while((start=value.indexOf(query,start))!==-1){matches.push({...field,start,length:query.length});start+=query.length;}}
  return matches;
 }

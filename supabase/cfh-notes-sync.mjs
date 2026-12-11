@@ -12,6 +12,17 @@ export function mergeNote(base,local,remote){
   if(key==='items'&&Array.isArray(local.items)&&Array.isArray(remote.items)){
    const b=new Map((base.items||[]).map(x=>[x.id,x])),l=new Map(local.items.map(x=>[x.id,x])),r=new Map(remote.items.map(x=>[x.id,x]));
    const order=canonical([...l.keys()])===canonical([...b.keys()])?[...r.keys(),...l.keys()]:[...l.keys(),...r.keys()];
+   // Keep concurrent additions immediately before their permanent space marker.
+   if(local.permanentSpace===true||remote.permanentSpace===true){
+    const remoteOrder=[...r.keys()];
+    for(const [idx,id] of remoteOrder.entries()){
+     if(b.has(id)||l.has(id))continue;
+     const anchor=remoteOrder.slice(idx+1).find(next=>b.has(next)||l.has(next));
+     if(!anchor||!r.get(anchor)?.spaceMarker||!order.includes(anchor))continue;
+     const at=order.indexOf(id);if(at>=0)order.splice(at,1);
+     order.splice(order.indexOf(anchor),0,id);
+    }
+   }
    result.items=[...new Set(order)].map(id=>mergeNote(b.get(id),l.get(id),r.get(id))).filter(Boolean);
   }else if(local[key]===undefined)delete result[key];else result[key]=local[key];
  }
