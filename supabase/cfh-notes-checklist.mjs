@@ -473,6 +473,20 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  host.addEventListener('keydown',e=>{if(e.key==='Escape'&&moving){e.preventDefault();e.stopPropagation();finishMove(false);}},{capture:true});
  window.addEventListener('blur',()=>{cancelHold();endSwipe();finishMove(false);});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelHold();endSwipe();finishMove(false);}});
  window.addEventListener('resize',()=>{if(!host.closest('#cfhNotesEditor')?.hidden)queueFit();});
- return {render,add,repaint:queueFit,cancelMove:()=>{cancelHold();if(rowMenu?.open){rowMenu.close();return true;}if(endSwipe())return true;if(!moving)return false;finishMove(false);return true;}};
+ function refreshChecks(ids){
+  for(const id of ids){
+   const item=note?.items?.find(item=>item.id===id);let row=item&&rowFor(item);
+   if(!row&&item&&!inCompleted(item)){row=makeRow(item);host.querySelector('.cfh-check-pending')?.append(row);}
+   if(!row)continue;
+   if(!inCompleted(item)&&row.closest('.cfh-check-completed')&&!row.contains(document.activeElement))host.querySelector('.cfh-check-pending')?.append(row);
+   const check=row.querySelector('input[type=checkbox]'),text=row.querySelector('textarea');
+   if(check){check.checked=!!item.checked;check.setAttribute('aria-label',(item.checked?'Uncheck ':'Complete ')+(item.text||'item'));}
+   row.classList.toggle('is-checked',!!item.checked);
+   if(text)text.style.textDecorationLine=item.checked?(item.format?.u?'underline line-through':'line-through'):(item.format?.u?'underline':'');
+  }
+  // Keep the focused row and keyboard in place; regroup completed rows on blur.
+  queueFit();
+ }
+ return {render,add,refreshChecks,repaint:queueFit,cancelMove:()=>{cancelHold();if(rowMenu?.open){rowMenu.close();return true;}if(endSwipe())return true;if(!moving)return false;finishMove(false);return true;}};
 }
 

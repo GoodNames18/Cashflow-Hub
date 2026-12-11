@@ -18,6 +18,25 @@ export function mergeNote(base,local,remote){
  return result;
 }
 
+// Apply checkbox fields independently of text, preserving live row identities.
+export function mergeRemoteChecks(base,draft,remote){
+ const previous=new Map((base.items||[]).map(item=>[item.id,item]));
+ const incoming=new Map((remote.items||[]).map(item=>[item.id,item]));
+ const changed=[];
+ for(const item of draft.items||[]){
+  const prior=previous.get(item.id),next=incoming.get(item.id);
+  if(!prior||!next)continue;
+  if(!!item.checked===!!prior.checked&&!!next.checked!==!!prior.checked){
+   item.checked=!!next.checked;
+   if('pinInCompleted' in next)item.pinInCompleted=next.pinInCompleted;
+   prior.checked=item.checked;
+   if('pinInCompleted' in next)prior.pinInCompleted=next.pinInCompleted;
+   changed.push(item.id);
+  }
+ }
+ return changed;
+}
+
 export function createNotesSync(key,{changed,status,localMedia}){
  const cache=key+':sync';
  function load(name,fallback){

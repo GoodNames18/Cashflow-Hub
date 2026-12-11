@@ -10,7 +10,7 @@ import {createNoteFind} from './cfh-notes-find.mjs';
 import {createNoteHistory} from './cfh-notes-history.mjs';
 import {createNoteImage} from './cfh-notes-image.mjs';
 import {displayNoteMath,checklistMathResults,displayMathResults,noteMathResults} from './cfh-notes-math.mjs';
-import {createNotesSync,mergeNote} from './cfh-notes-sync.mjs';
+import {createNotesSync,mergeNote,mergeRemoteChecks} from './cfh-notes-sync.mjs';
 import {createChecklist} from './cfh-notes-checklist.mjs';
 import {startRecordingWave} from './cfh-notes-wave.mjs';
 import {noteContent,normalizeNoteContent,makeNoteText,applyNoteFormat,contentText,noteColorLayout,checklistColorParts,stripNoteColorTags,noteCardBackground,noteSectionRows} from './cfh-notes-content.mjs';
@@ -353,9 +353,15 @@ function applyRemoteNote(){
  const remote=read().find(n=>n.id===activeId);
  if(!remote)return; // Do not silently discard an open draft on remote deletion.
  const base=JSON.parse(editorSnapshot);
- if(JSON.stringify(remote)===editorSnapshot){deferredRemote=false;return;}
+ if(JSON.stringify(remote)===editorSnapshot&&!deferredRemote)return;
  const focused=document.activeElement;
- if(focused&&$('cfhNotesEditor').contains(focused)&&(focused.matches('textarea,input[type=text],input:not([type]),[contenteditable=true]')||focused.closest('[contenteditable=true]'))){deferredRemote=true;return;}
+ if(focused&&$('cfhNotesEditor').contains(focused)&&(focused.matches('textarea,input[type=text],input:not([type]),[contenteditable=true]')||focused.closest('[contenteditable=true]'))){
+  if(draft.kind==='list'&&remote.kind==='list'){
+   const changed=mergeRemoteChecks(base,draft,remote);
+   if(changed.length){editorSnapshot=JSON.stringify(base);checklist.refreshChecks(changed);}
+  }
+  deferredRemote=true;return;
+ }
  deferredRemote=false;
  captureNoteFlow();
  Object.assign(draft,{title:$('cfhNotesTitle').value,body:$('cfhNotesBody').value,bodyAfter:$('cfhNotesBodyAfter').value,labelId:$('cfhNotesLabel').value,reminder:$('cfhNotesReminder').value,color:selectedColor});

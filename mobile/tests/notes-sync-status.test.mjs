@@ -90,3 +90,15 @@ test('typing saves locally without aliasing and uploads only the final entry aft
  draft.items[0].text='1,500 Vergel paid';sync.saveNotes([draft],{typing:true});sync.flush();await advance(0);
  assert.equal(writes.length,2);assert.equal(writes[1].items[0].text,'1,500 Vergel paid');
 });
+
+test('remote checkbox updates preserve the active row object and unsent text',async()=>{
+ const {mergeRemoteChecks,mergeNote}=await import('../../supabase/cfh-notes-sync.mjs');
+ const base={items:[{id:'a',text:'1500',checked:false},{id:'b',text:'other',checked:false}]};
+ const draft=structuredClone(base),remote=structuredClone(base),active=draft.items[0];
+ active.text='1500 Vergel';remote.items[0].checked=true;remote.items[1].checked=true;
+ assert.deepEqual(mergeRemoteChecks(base,draft,remote),['a','b']);
+ assert.equal(draft.items[0],active);assert.equal(active.text,'1500 Vergel');assert.equal(active.checked,true);
+ assert.equal(mergeNote(base,draft,remote).items[0].text,'1500 Vergel');
+ remote.items[1].checked=false;
+ assert.deepEqual(mergeRemoteChecks(base,draft,remote),['b']);assert.equal(draft.items[1].checked,false);
+});
