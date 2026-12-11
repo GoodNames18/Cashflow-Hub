@@ -8,6 +8,12 @@ const timestampFormat=new Intl.DateTimeFormat('en-PH',{
  month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
 });
 
+export function numberFirstKeyboard(value,note,manual=null){
+ return note?.numberFirst!==false&&(manual==='decimal'||(manual!=='text'&&/^[+-]?[\d,.]*$/.test(value)));
+}
+export function isAppleTouchKeyboard(nav){
+ return /iPad|iPhone|iPod/i.test(nav?.userAgent||'')||(/Mac/i.test(nav?.platform||'')&&nav?.maxTouchPoints>1);
+}
 export function showChecklistTotals(note){return note?.showRightTotal===true&&note?.showDateTime!==true;}
 
 function itemTimestamp(item){
@@ -46,6 +52,8 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  style.textContent=`
   #cfhNotesChecklist .cfh-note-check-row{touch-action:pan-y pinch-zoom}
   #cfhNotesChecklist .cfh-check-entry{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 7px;flex:1;min-width:0}
+  #cfhNotesChecklist .cfh-check-keyboard{display:none;flex:0 0 auto;min-height:30px;padding:3px 8px;border:1px solid #8888;border-radius:8px;background:transparent;color:inherit;font-size:12px;touch-action:manipulation}
+  #cfhNotesChecklist .cfh-note-check-row:focus-within .cfh-check-keyboard:not([hidden]){display:inline-flex;align-items:center}
   #cfhNotesChecklist .cfh-check-entry textarea{flex:1 1 120px;min-width:0;width:120px}
   #cfhNotesChecklist .is-editing .cfh-check-entry{padding-right:28px}
   #cfhNotesChecklist .is-editing .cfh-check-entry textarea{padding-right:0}
@@ -224,7 +232,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
  host.addEventListener('pointerdown',e=>{
   suppressSwipeClick=false;
   if(note?.showDateTime===true||e.pointerType!=='touch'||!e.isPrimary||moving||!e.target.closest('[data-check-id]')
-    ||e.target.closest('.cfh-check-grip,.cfh-check-remove'))return;
+    ||e.target.closest('.cfh-check-grip,.cfh-check-remove,.cfh-check-keyboard'))return;
   swipe={pointer:e.pointerId,x:e.clientX,y:e.clientY,startOffset:dateOffset,revealed:false};
  });
  window.addEventListener('pointermove',e=>{
@@ -337,13 +345,30 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   const check=document.createElement('input');check.type='checkbox';check.checked=!!item.checked;check.disabled=!!(blankFor||item.divider);check.setAttribute('aria-label',(item.checked?'Uncheck ':'Complete ')+(item.text||'item'));
   const text=document.createElement('textarea');text.rows=1;text.placeholder='';text.setAttribute('aria-label','List item');text.value=item.text||'';text.readOnly=textLocked(item);applyNoteFormat(text,item.format);
   text.autocapitalize='words';text.autocomplete='off';
-  let completion=null;
+  let completion=null,manualKeyboard=null;
+  const keyboard=document.createElement('button');keyboard.type='button';keyboard.className='cfh-check-keyboard';
+  const apple=isAppleTouchKeyboard(globalThis.navigator);
   const amountOnly=()=>/^[+-]?[\d,.]*$/.test(text.value);
   function updateKeyboard(){
-   const numeric=amountOnly();
+   const numeric=numberFirstKeyboard(text.value,note,manualKeyboard);
    text.inputMode=numeric?'decimal':'text';text.enterKeyHint=numeric?'next':'enter';
+   keyboard.hidden=!apple||note.numberFirst===false||text.readOnly;keyboard.textContent=numeric?'ABC / Space':'123';keyboard.setAttribute('aria-label',numeric?'Switch to letters and insert space':'Switch to numeric keyboard');
   }
   updateKeyboard();
+  keyboard.onpointerdown=e=>e.preventDefault();
+  keyboard.onmousedown=e=>e.preventDefault();
+  keyboard.onclick=()=>{
+   if(text.readOnly||note.numberFirst===false)return;
+   const numeric=text.inputMode==='decimal',start=text.selectionStart??text.value.length,end=text.selectionEnd??start;
+   manualKeyboard=numeric?'text':'decimal';
+   if(numeric&&amountOnly()&&/\d/.test(text.value)){
+    text.value+=' ';text.setSelectionRange(text.value.length,text.value.length);text.oninput({inputType:'insertText'});
+   }else{updateKeyboard();text.setSelectionRange(start,end);}
+   const a=text.selectionStart,b=text.selectionEnd;
+   text.focus({preventScroll:true});text.setSelectionRange(a,b);
+   // Safari may retain the existing keyboard until the field is refocused.
+   text.blur();text.focus({preventScroll:true});text.setSelectionRange(a,b);
+  };
   function acceptCompletion(){
    if(!completion||text.selectionStart!==completion.start||text.selectionEnd!==completion.end)return false;
    text.value=completion.accepted??text.value;
@@ -378,6 +403,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
      if(result.start<result.value.length)completion={start:result.start,end:result.value.length,accepted:result.accepted};
     }
    }
+   if(manualKeyboard==='decimal'&&event.inputType==='insertText'&&event.data===' ')manualKeyboard='text';
    updateKeyboard();
    setChecklistText(item,text.value,Date.now(),note.items);
    timestamp.textContent=item.text.trim()?itemTimestamp(item):'';
@@ -399,8 +425,8 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   const split=()=>{
    if(textLocked(item)||positionLocked(item))return;
    if(acceptCompletion()){changed();return;}
-   if(amountOnly()&&/\d/.test(text.value)){
-    text.value+=' ';text.oninput({inputType:'insertText'});
+   if(text.inputMode==='decimal'&&amountOnly()&&/\d/.test(text.value)){
+    if(apple)manualKeyboard='text';text.value+=' ';text.oninput({inputType:'insertText'});
     text.blur();text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length);return;
    }
    if(blankFor)return;const start=text.selectionStart??text.value.length,end=text.selectionEnd??start,tail=text.value.slice(end);setChecklistText(item,text.value.slice(0,start),Date.now(),note.items);text.value=item.text;timestamp.textContent=item.text.trim()?itemTimestamp(item):'';text.setAttribute('aria-description',timestamp.textContent);fit(text);changed();add(item,tail);};
@@ -417,7 +443,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
    else if(e.key==='Backspace'&&!text.value){e.preventDefault();if(!blankFor)remove(item,true);}
   };
   const removeButton=document.createElement('button');removeButton.type='button';removeButton.className='cfh-check-remove';removeButton.textContent='×';removeButton.setAttribute('aria-label','Delete list item');removeButton.onpointerdown=e=>e.preventDefault();removeButton.onclick=()=>{if(!blankFor)remove(item);};
-  text.onfocus=()=>{if(!textLocked(item)&&text.value!==item.text){text.value=item.text||'';text.setSelectionRange(text.value.length,text.value.length);}if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
+  text.onfocus=()=>{updateKeyboard();if(!textLocked(item)&&text.value!==item.text){text.value=item.text||'';text.setSelectionRange(text.value.length,text.value.length);}if(!blankFor)row.classList.add('is-editing');fit(text);};text.onblur=()=>{
    row.classList.remove('is-editing');paintRows();fit(text);
    if(hasDivider()&&!item.pinned&&!item.divider&&!item.text.trim()&&row.isConnected&&!blankFor&&!Number.isFinite(item.creationOrder)){
     row.remove();
@@ -428,7 +454,7 @@ export function createChecklist(host,addButton,{changed,id,palette={},colorsChan
   text.setAttribute('aria-description',timestamp.textContent);
   const timestampSlot=document.createElement('span');timestampSlot.className='cfh-check-timestamp-slot';
   timestampSlot.append(timestamp);
-  const entry=document.createElement('div');entry.className='cfh-check-entry';const total=document.createElement('span');total.className='cfh-check-name-total';total.hidden=true;const math=document.createElement('output');math.className='cfh-check-math-result';math.setAttribute('aria-label','Calculation result');math.hidden=true;entry.append(text,math,total);row.append(grip,check,entry,removeButton,timestampSlot);queueFit();return row;
+  const entry=document.createElement('div');entry.className='cfh-check-entry';const total=document.createElement('span');total.className='cfh-check-name-total';total.hidden=true;const math=document.createElement('output');math.className='cfh-check-math-result';math.setAttribute('aria-label','Calculation result');math.hidden=true;entry.append(text,keyboard,math,total);row.append(grip,check,entry,removeButton,timestampSlot);queueFit();return row;
  }
  function render(current){
   endSwipe();cancelHold();cancelMove();blanks.clear();if(note!==current){manualBlankId=null;clearTimeout(checkRenderTimer);checkRenderTimer=null;}note=current;host.classList.toggle('is-pinned-timestamps',note?.showDateTime===true);host.replaceChildren();if(note?.kind!=='list'){addButton.hidden=true;return;}

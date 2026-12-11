@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v384-checklist-creation-order';
+const CACHE_NAME = 'cashflow-hub-v385-checklist-keyboard';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
