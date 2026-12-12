@@ -70,6 +70,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
  let client,owner,busy=false,again=false,timer,firstQueued=0,retryTimer,retryDelay=1000,realtimeReady=false,channel=null,needsPull=true,lastStatus='Sync pending';
  function report(value){lastStatus=value;status(value);}
  const uploaded=new Set();
+ const historyClosures=new Map();
  let remoteEpoch=0;
  const bucket=()=>client.storage.from('cfh-note-media');
  const path=id=>owner+'/'+id;
@@ -130,7 +131,7 @@ export function createNotesSync(key,{changed,status,localMedia}){
   clearTimeout(retryTimer);retryTimer=null;
   const pull=(needsPull||!realtimeReady)&&!document.hidden;
   if(pull)needsPull=false;
-  if(!pull&&!Object.keys(state.pending).length)return;
+  if(!pull&&!Object.keys(state.pending).length&&!historyClosures.size)return;
   busy=true;report('Syncing…');
   try{
    const table=()=>client.from('cfh_notes');
@@ -158,6 +159,12 @@ export function createNotesSync(key,{changed,status,localMedia}){
       commit({...state,pending});
      }
     }catch(error){console.warn('Note upload:',error.message);}
+   }
+   for(const [id,request] of historyClosures){
+    if(state.pending[id])continue;
+    const {error}=await client.rpc('cfh_flush_checklist_history',{p_note_id:id});
+    if(error)throw error;
+    if(historyClosures.get(id)===request)historyClosures.delete(id);
    }
    if(!pull){
     report(Object.keys(state.pending).length||!navigator.onLine?'Sync pending':'Synced');
@@ -203,6 +210,11 @@ export function createNotesSync(key,{changed,status,localMedia}){
   read:()=>structuredClone(state.notes),
   getStatus:()=>lastStatus,
   saveNotes,
+  flushChecklistHistory(id){
+   if(!id)return;
+   historyClosures.set(id,Symbol());
+   schedule(true);
+  },
   flush(){
    const pending={...state.pending};
    for(const [id,entry] of Object.entries(pending))if(entry.notBefore)pending[id]={...entry,notBefore:0};
