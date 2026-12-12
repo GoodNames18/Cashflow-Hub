@@ -46,3 +46,5 @@
 - [ ] 53 — Opt-in Android ex-dividend reminders for holdings and watchlist at 9:00 AM Philippine time on the previous weekday. Implemented in 4.0.1; device verification pending.
 
 - [ ] 54 — Identify Money Flow expenses in collapsed Activity History rows using the description (or category), amount and action, with Money Flow · Expenses · category below. Keep other rows unchanged. Implemented in 4.0.4; device verification pending.
+
+- [ ] 55 — Extend readable collapsed Activity History labels beyond Money Flow expenses to the other Money transaction tabs. Use the saved description, category, or tab to identify each row without expanding it. Example: Xerox · ₱10 added, with Printing · Income underneath. Preserve the #54 Money Flow expense format, amount/action/time, expandable details, and non-Money rows. Apply to old and new rows where identifying data exists.
