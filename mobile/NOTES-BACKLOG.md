@@ -28,5 +28,7 @@
 
 - [x] 44 — Dividend Confirm Received popup layout: keep the title “Confirm Received” on one line, remove the top X close button (retain Cancel and normal Back dismissal), and keep the bottom Cancel and Confirm Received buttons visible and tappable even while the numeric/text keyboard is open. Use a keyboard-aware viewport and scrollable form body with a fixed action footer; avoid clipping or obscuring inputs. Preserve entered values, validation, receipt saving and existing modal behavior. Verify Android and iPhone with keyboard open and closed. Implemented in 3.9.0; device verification pending.
 
-- [ ] 45 — Reset Dividend tab scroll to top on taps and swipes. Implemented 3.9.4; device verification pending.
-- [ ] 46 — Move confirmed dividend back to Upcoming, including past-date receipts; preserve logical identity and revision history, exclude from confirmed totals until reconfirmed. Implemented 3.9.4; device verification pending.
+- [x] 45 — Reset Dividend tab scroll to top on taps and swipes. Implemented 3.9.4; user verified.
+- [x] 46 — Move confirmed dividend back to Upcoming, including past-date receipts; preserve logical identity and revision history, exclude from confirmed totals until reconfirmed. Implemented 3.9.4; user verified.
+
+- [x] 47 — Compact Upcoming dividend card footer: tighter spacing, visible tax note, navy PSE EDGE and mint Confirm Received side by side. User confirmed complete in 3.9.5.
