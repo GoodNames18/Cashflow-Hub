@@ -84,3 +84,23 @@ test('reopened past-date receipt returns to Upcoming and reconfirmation does not
  assert.equal(dividendHistoryTab(again,'2026-10-24'),'paid');
  assert.throws(()=>reopenDividendReceipt(reopened),/Only confirmed/);
 });
+
+test('dividend income credits scheduled payouts once per broker and uses the actual amount after confirmation',async()=>{
+ const {withDividendIncome}=await import('../../supabase/cfh-dividend-receipts.mjs');
+ const linked={id:'cash-1',kind:'cash',asset:'stock',broker:pending.broker,action:'deposit',price:100,cashSource:'dividend',dividendRecordId:pending.id};
+ const cash=(records,dividends,today)=>withDividendIncome(records,dividends,today).filter(r=>r.cashSource==='dividend');
+ assert.deepEqual(cash([], [pending], '2026-10-19'),[]);
+ const estimate=cash([], [pending], '2026-10-20')[0];
+ assert.equal(estimate.price,100);
+ assert.equal(estimate.dividendEstimated,true);
+ const paid=confirmDividendReceipt(pending,{amount:'95',paidDate:'2026-10-20'},now);
+ const other={...pending,id:'other',broker:'DragonFi'};
+ const rows=cash([linked],[paid,other],'2026-10-22');
+ assert.deepEqual(rows.map(r=>[r.broker,r.price,r.dividendEstimated]),[[pending.broker,95,false],['DragonFi',100,true]]);
+ assert.equal(rows[0].id,linked.id);
+ assert.deepEqual(cash([linked],[{...pending,verification:'user_reopened'}],'2026-10-22'),[]);
+ const balance={id:'opening',kind:'cash',asset:'stock',broker:pending.broker,price:158.24,at:'2026-10-22T00:00:00Z'};
+ assert.deepEqual(cash([balance],[paid],'2026-10-22'),[]);
+ const corrected={...paid,id:'correction',at:'2026-10-23T00:00:00Z',receivedNetAmount:96,varianceAmount:-4};
+ assert.deepEqual(cash([linked],[paid,corrected],'2026-10-23').map(r=>r.price),[96]);
+});

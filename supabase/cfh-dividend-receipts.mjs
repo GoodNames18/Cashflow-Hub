@@ -51,3 +51,48 @@ export function sortDividendHistory(rows,tab){
  const key=r=>r.status==='paid'?(r.confirmedAt||r.paidDate||r.paymentDate):r.paymentDate;
  return [...rows].sort((a,b)=>tab==='upcoming'?a.paymentDate.localeCompare(b.paymentDate):String(key(b)||'').localeCompare(String(key(a)||''))||String(b.recordId||b.id||'').localeCompare(String(a.recordId||a.id||'')));
 }
+
+// Project one cash credit per entitlement from its latest receipt or scheduled estimate.
+export function withDividendIncome(records, dividends, today){
+ const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'});
+ const openings=new Map();
+ const linked=new Map();
+ const unmatched=new Set();
+ for(const row of records){
+  if(row.asset!=='stock'||row.kind!=='cash')continue;
+  if(!row.action&&Number.isFinite(Date.parse(row.at))){
+   const date=dayFormat.format(new Date(row.at));
+   if(date>(openings.get(row.broker)||''))openings.set(row.broker,date);
+  }
+  if(row.cashSource==='dividend'&&row.dividendRecordId){
+   linked.set(JSON.stringify([row.broker,row.dividendRecordId]),row);
+   unmatched.add(row);
+  }
+ }
+ const entitlements=new Map();
+ for(const row of latestDividends(dividends)){
+  const key=JSON.stringify([row.broker,row.symbol,row.exDate||'',row.paymentDate,Number(row.perShare).toFixed(8)]);
+  const previous=entitlements.get(key);
+  if(!previous||String(row.at||'')>String(previous.at||''))entitlements.set(key,row);
+ }
+ const entries=[];
+ for(const row of entitlements.values()){
+  const receiptId=row.recordId||row.id;
+  const existing=linked.get(JSON.stringify([row.broker,receiptId]));
+  if(existing)unmatched.delete(existing);
+  const paid=row.status==='paid';
+  const date=paid?(row.paidDate||row.paymentDate):row.paymentDate;
+  if(!date||date>today||row.verification==='user_reopened')continue;
+  // A recorded balance is a broker cash snapshot, including earlier credits.
+  if(!existing&&date<=(openings.get(row.broker)||''))continue;
+  const price=paid?money(row.receivedNetAmount??row.netAmount??dividendNet(row)):expectedDividendNet(row);
+  if(!Number.isFinite(price)||price<=0)continue;
+  entries.push({...existing,id:existing?.id||'dividend-cash:'+receiptId,
+   kind:'cash',asset:'stock',broker:row.broker,action:'deposit',price,
+   at:existing?.at||date+'T00:00:00+08:00',cashSource:'dividend',dividendRecordId:receiptId,
+   dividendSymbol:row.symbol,dividendEstimated:!paid,
+   dividendShares:row.shares,dividendRate:row.perShare,dividendTax:money(dividendTax(row))});
+ }
+ for(const row of unmatched)entries.push(row);
+ return [...records.filter(row=>!(row.asset==='stock'&&row.kind==='cash'&&row.cashSource==='dividend'&&row.dividendRecordId)),...entries];
+}

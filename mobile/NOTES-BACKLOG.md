@@ -40,3 +40,5 @@
 - [ ] 50 — Expandable Activity History rows with transaction category, description and amount, Calendar titles, details and before/after fields, and current unlocked note titles with changed sections. Older rows show saved details or an explicit fallback. Implemented in 3.9.8; phone verification pending.
 
 - [ ] 51 — Activity History one-line date filter and new unlocked-note entry text with before/after detail. Implemented in 3.9.9; device verification pending.
+
+- [ ] 52 — Dividend Income in broker buying power and Manage Money across all brokers. Scheduled net estimates appear on payment date; confirmation replaces the estimate, reopening removes it, and existing linked credits count once. Implemented in 4.0.0; device verification pending.

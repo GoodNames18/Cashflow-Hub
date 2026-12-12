@@ -1,7 +1,7 @@
 import {numberValue} from './cfh-number-format.mjs';
 import {readOrderImage,warmOrderReader} from './cfh-order-ocr.mjs';
 import {expectedAnnouncements,mergeAnnouncements} from './cfh-market-announcements.mjs';
-import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,reopenDividendReceipt,dividendHistoryTab,dividendHistoryTotals,sortDividendHistory} from './cfh-dividend-receipts.mjs';
+import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,reopenDividendReceipt,dividendHistoryTab,dividendHistoryTotals,sortDividendHistory,withDividendIncome} from './cfh-dividend-receipts.mjs';
 import {mountCryptoNav} from './cfh-crypto-nav.mjs';
 import {holdingSortChoices,validHoldingSort,sortHoldings} from './cfh-portfolio-sort.mjs';
 import {resolvePurchaseFees} from './cfh-portfolio-fees.mjs';
@@ -177,7 +177,7 @@ function render(){
  if(!$('cfhPortfolioPage'))return;
  const base=portfolio(state.rows,asset),phase=marketPhase(new Date(),asset);
  const liveRows=asset==='stock'?liveStockQuoteRows(base.holdings,liveStockPrices,lastStockPriceAt||new Date().toISOString()):[];
- const allRows=liveRows.length?[...state.rows,...liveRows]:state.rows;
+ const allRows=[...rowsWithDividendIncome(),...liveRows];
  const p=portfolio(allRows,asset,balanceBroker);balancePortfolio=p;
  $('cfhBalanceBroker').textContent=balanceBroker||'All Brokers';
  document.querySelector('.cfh-balance-card').dataset.brokerTheme=brokerTheme(balanceBroker);
@@ -297,21 +297,28 @@ function openMoney(){
  moneyBroker=balanceBroker;moneyAction=null;moneyFilter='all';$('cfhMoneyForm').hidden=true;
  const modal=$('cfhMoneyModal');lockInvestmentBackground();modal.hidden=false;renderMoney();$('cfhMoneyBack').focus({preventScroll:true});
 }
+function rowsWithDividendIncome(){return asset==='stock'?withDividendIncome(state.rows,currentDividends(),manilaToday()):state.rows;}
 function renderMoney(){
+ const cashRows=rowsWithDividendIncome();
+ const brokerNames=[...new Set([...moneyBrokers,...cashRows.filter(row=>row.asset===asset).flatMap(row=>[row.broker,row.toBroker]).filter(Boolean),moneyBroker].filter(Boolean))];
+ $('cfhMoneyBroker').replaceChildren(new Option('All Brokers',''),...brokerNames.map(name=>new Option(name,name)));
  $('cfhMoneyBroker').value=moneyBroker;$('cfhMoneyBrokerName').textContent=moneyBroker||'All Brokers';$('cfhMoneyFilter').value=moneyFilter;
  $('cfhMoneyLogo').replaceChildren(brokerLogoNode(moneyBroker));
  $('cfhMoneyCard').dataset.brokerTheme=brokerTheme(moneyBroker);
- $('cfhMoneyBalance').textContent=balancesHidden?'••••':peso(portfolio(state.rows,asset,moneyBroker).cashAvailable);
+ $('cfhMoneyBalance').textContent=balancesHidden?'••••':peso(portfolio(cashRows,asset,moneyBroker).cashAvailable);
+ const estimated=cashRows.filter(row=>row.dividendEstimated&&(!moneyBroker||row.broker===moneyBroker)).reduce((sum,row)=>sum+row.price,0);
+ $('cfhMoneyEstimatedIncome').textContent=!balancesHidden&&estimated>0?'Includes '+peso(estimated)+' in estimated dividend income.':'';
  const box=$('cfhMoneyHistory');box.replaceChildren();
- const rows=state.rows.filter(r=>r.kind==='cash'&&r.asset===asset&&(!moneyBroker||r.broker===moneyBroker||r.toBroker===moneyBroker)&& (moneyFilter==='all'||r.action===moneyFilter)).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at))||String(b.id).localeCompare(String(a.id)));
+ const rows=cashRows.filter(r=>r.kind==='cash'&&r.asset===asset&&(!moneyBroker||r.broker===moneyBroker||r.toBroker===moneyBroker)&& (moneyFilter==='all'||(r.cashSource==='dividend'?moneyFilter==='dividend':r.action===moneyFilter))).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at))||String(b.id).localeCompare(String(a.id)));
  for(const r of rows){
+  const isDividend=r.cashSource==='dividend';
   const card=document.createElement('details');card.className='cfh-money-history-card';
   const header=document.createElement('summary');
   const icon=document.createElement('span');icon.className='cfh-money-history-icon '+(r.action||'opening');icon.textContent=r.action==='deposit'?'↓':r.action==='withdraw'?'↑':'⇄';
-  const info=document.createElement('span');info.className='cfh-money-history-info';const title=document.createElement('strong'),broker=document.createElement('span'),date=document.createElement('small');title.textContent=(r.action||'Starting balance').toUpperCase();broker.textContent=r.action==='transfer'?r.broker+' → '+r.toBroker:r.broker;date.textContent=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Manila'}).format(new Date(r.at));info.append(title,broker,date);
-  const right=document.createElement('span');right.className='cfh-money-history-amount';const value=document.createElement('strong'),status=document.createElement('small');value.textContent=balancesHidden?'••••':peso(r.price);status.textContent=state.pending.includes(r.id)?'Sync pending':'Recorded';right.append(value,status);
+  const info=document.createElement('span');info.className='cfh-money-history-info';const title=document.createElement('strong'),broker=document.createElement('span'),date=document.createElement('small');title.textContent=isDividend?((r.dividendSymbol||'')+' Dividend Income').trim():(r.action||'Starting balance').toUpperCase();broker.textContent=r.action==='transfer'?r.broker+' → '+r.toBroker:r.broker;date.textContent=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Manila'}).format(new Date(r.at));info.append(title,broker,date);
+  const right=document.createElement('span');right.className='cfh-money-history-amount';const value=document.createElement('strong'),status=document.createElement('small');value.textContent=balancesHidden?'••••':peso(r.price);status.textContent=isDividend?(r.dividendEstimated?'Estimated':'Confirmed'):state.pending.includes(r.id)?'Sync pending':'Recorded';right.append(value,status);
   const arrow=document.createElement('span');arrow.textContent='›';arrow.className='cfh-money-chevron';header.append(icon,info,right,arrow);card.append(header);
-  const detail=document.createElement('p');detail.textContent=r.action==='transfer'?'Cash moved from '+r.broker+' to '+r.toBroker+'. Combined cash is unchanged.':r.action==='withdraw'?'Cash withdrawn from '+r.broker+'.':r.action==='deposit'?'Cash deposited into '+r.broker+'.':'Starting cash balance recorded for '+r.broker+'.';card.append(detail);box.append(card);
+  const detail=document.createElement('p');detail.textContent=isDividend?(balancesHidden||!r.dividendShares?'Stock cash dividend.':r.dividendShares+' shares × '+new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:2,maximumFractionDigits:8}).format(r.dividendRate)+' per share · Tax '+peso(r.dividendTax)+' · Net '+peso(r.price)+(r.dividendEstimated?' (estimated).':'.')):r.action==='transfer'?'Cash moved from '+r.broker+' to '+r.toBroker+'. Combined cash is unchanged.':r.action==='withdraw'?'Cash withdrawn from '+r.broker+'.':r.action==='deposit'?'Cash deposited into '+r.broker+'.':'Starting cash balance recorded for '+r.broker+'.';card.append(detail);box.append(card);
  }
  if(!rows.length){const empty=document.createElement('p');empty.className='cfh-portfolio-empty';empty.textContent='No cash records yet.';box.append(empty);}
 }
@@ -324,7 +331,7 @@ function openMoneyAction(action){
  for(const id of ['cfhMoneyFrom','cfhMoneyTo'])$(id).replaceChildren(new Option('Choose broker',''),...names.map(n=>new Option(n,n)));
  $('cfhMoneyFrom').value=moneyBroker;updateMoneyChoices();$('cfhMoneyFormStatus').textContent='';$('cfhMoneySave').disabled=false;form.scrollIntoView({block:'nearest',behavior:'smooth'});$('cfhMoneyFrom').focus({preventScroll:true});
 }
-function updateMoneyChoices(){for(const option of $('cfhMoneyTo').options)option.disabled=!!option.value&&option.value===$('cfhMoneyFrom').value;if($('cfhMoneyTo').value===$('cfhMoneyFrom').value)$('cfhMoneyTo').value='';$('cfhMoneyAvailable').textContent=$('cfhMoneyFrom').value?'Cash balance: '+(balancesHidden?'••••':peso(portfolio(state.rows,asset,$('cfhMoneyFrom').value).cashAvailable)):'';}
+function updateMoneyChoices(){for(const option of $('cfhMoneyTo').options)option.disabled=!!option.value&&option.value===$('cfhMoneyFrom').value;if($('cfhMoneyTo').value===$('cfhMoneyFrom').value)$('cfhMoneyTo').value='';$('cfhMoneyAvailable').textContent=$('cfhMoneyFrom').value?'Cash balance: '+(balancesHidden?'••••':peso(portfolio(rowsWithDividendIncome(),asset,$('cfhMoneyFrom').value).cashAvailable)):'';}
 function mountMoney(){
  window.cfhHandleManageMoneyBack=()=>{if($('cfhMoneyModal').hidden)return false;close('cfhMoneyModal');return true;};
  $('cfhMoneyBack').onclick=()=>close('cfhMoneyModal');
@@ -334,7 +341,7 @@ function mountMoney(){
  $('cfhMoneyCancel').onclick=()=>{$('cfhMoneyForm').hidden=true;moneyAction=null;};
  $('cfhMoneyFrom').onchange=updateMoneyChoices;
  $('cfhMoneyForm').onsubmit=e=>{e.preventDefault();const button=$('cfhMoneySave');if(button.disabled)return;button.disabled=true;try{
-  const row=cashMovement(state.rows,{asset,action:moneyAction,broker:$('cfhMoneyFrom').value,toBroker:$('cfhMoneyTo').value,amount:$('cfhMoneyAmount').value.replace(/,/g,'')},moneySaveId);
+  const row=cashMovement(rowsWithDividendIncome(),{asset,action:moneyAction,broker:$('cfhMoneyFrom').value,toBroker:$('cfhMoneyTo').value,amount:$('cfhMoneyAmount').value.replace(/,/g,'')},moneySaveId);
   editingId=moneySaveId;localSave(row);$('cfhMoneyForm').hidden=true;moneyAction=null;renderMoney();
  }catch(error){$('cfhMoneyFormStatus').textContent=error.message;button.disabled=false;}};
  for(const type of ['touchstart','touchmove','touchend','pointerdown','pointermove','pointerup'])$('cfhMoneyModal').addEventListener(type,e=>e.stopPropagation(),{passive:true});
@@ -809,7 +816,7 @@ async function refreshMarketNews(force=false){
  try{const {data,error}=await client.functions.invoke('cfh-market-news',{body:{symbols}});if(error)throw error;if(!Array.isArray(data?.news)||!Array.isArray(data?.dividends))throw Error('Unexpected announcement response');
  marketFeed={...data,dividends:mergeAnnouncements(marketFeed.dividends,data.dividends,manilaToday(),data.checkedSymbols||[])};localStorage.setItem(KEY+':market-feed',JSON.stringify(marketFeed));marketFeedCheckedAt=Date.now();marketFeedSymbols=key;
  }catch(error){marketFeedError='Could not refresh announcements · Showing last saved data.';marketFeedCheckedAt=Date.now()-540000;console.warn('Market announcements:',error.message);}
- finally{marketFeedBusy=false;renderHistoryView();window.syncActivePageHeight?.();}
+ finally{marketFeedBusy=false;render();window.syncActivePageHeight?.();}
 }
 async function refreshStockPrices(){
  if(document.hidden||(asset!=='stock'&&portfolioView!=='market')||!document.body.classList.contains('cfh-crypto-active'))return;
