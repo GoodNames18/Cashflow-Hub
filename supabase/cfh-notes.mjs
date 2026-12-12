@@ -437,7 +437,7 @@ function renderChecklist(){
  if(!isList)requestAnimationFrame(fitNoteBody);
 }
 function addItem(){checklist.add();}
-function close(){if(noteFind.close())return true;checklist.cancelMove();noteFlow.cancelMove();clearTimeout(saveTimer);if(!saveDraft())return false;$('cfhNotesEditor').hidden=true;document.body.classList.remove('cfh-notes-editor-open');restoreNoteSafeArea();editorPanel();document.activeElement?.blur();for(const n of $('cfhNotesEditorBox').querySelectorAll('.cfh-note-editor-content [data-media-url]')){if(n.tagName==='AUDIO')n.pause();URL.revokeObjectURL(n.dataset.mediaUrl);}draft=null;activeId=null;unlock();render();return true;}
+function close(){if(noteFind.close())return true;checklist.cancelMove();noteFlow.cancelMove();clearTimeout(saveTimer);if(!saveDraft())return false;notesSync.flushChecklistHistory(activeId);$('cfhNotesEditor').hidden=true;document.body.classList.remove('cfh-notes-editor-open');restoreNoteSafeArea();editorPanel();document.activeElement?.blur();for(const n of $('cfhNotesEditorBox').querySelectorAll('.cfh-note-editor-content [data-media-url]')){if(n.tagName==='AUDIO')n.pause();URL.revokeObjectURL(n.dataset.mediaUrl);}draft=null;activeId=null;unlock();render();return true;}
 function paintPin(){const control=$('cfhNotesPinButton');control.replaceChildren(svg(draft.pinned?'pinFilled':'pin'));control.setAttribute('aria-label',draft.pinned?'Unpin note':'Pin note');control.setAttribute('aria-pressed',String(!!draft.pinned));}
 function pin(){if(!draft)return;draft.pinned=!draft.pinned;paintPin();saveDraft();}
 function color(c){if(colors[c]){selectedColor=c;paint();saveDraft();checklist.repaint();}}
