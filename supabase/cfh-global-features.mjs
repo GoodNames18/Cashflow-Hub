@@ -66,7 +66,14 @@ const activityStyles=`
 .cfh-activity-filters{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
 .cfh-activity-feed .cfh-activity-filters button{width:auto;flex:none;min-height:40px;padding:6px 12px;border-radius:20px;background:#fff;font-size:13px}
 .cfh-activity-feed .cfh-activity-filters button[aria-pressed="true"]{background:#00F8B9;border-color:#00F8B9}
-.cfh-activity-feed input[type=date]{display:block;width:auto;max-width:100%;min-height:38px}
+.cfh-activity-date-row{display:flex;align-items:center;gap:8px;min-width:0;margin:2px 0 10px}
+.cfh-activity-date-picker{position:relative;display:flex;align-items:center;min-width:0;flex:0 1 auto;min-height:40px;padding:0 12px;border:1px solid #ddd;border-radius:10px;white-space:nowrap;font-size:13px;cursor:pointer}
+.cfh-activity-date-picker:focus-within{outline:2px solid #1B1844;outline-offset:2px}
+.cfh-activity-feed .cfh-activity-date-picker input[type=date]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.cfh-activity-feed .cfh-activity-date-row button{width:auto;min-height:40px;margin:0;background:transparent;font-size:13px}
+.cfh-activity-feed .cfh-activity-date-row button[hidden]{display:none}
+.cfh-activity-feed .cfh-activity-note-status{grid-column:1 / -1;margin:0;font-size:13px}
+
 .cfh-activity-feed [role=status]:empty{display:none}
 .cfh-activity-feed h3{margin:18px 0 4px;font-size:16px}
 .cfh-activity-feed article{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:9px;align-items:center;min-height:48px;padding:7px 0;box-sizing:border-box;font-size:14px}
@@ -106,8 +113,16 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   const date=el('input');
   date.type='date';
   date.id='cfhActivityDate';
-  const dateLabel=el('label','Filter by date');
+  const dateRow=el('div');
+  dateRow.className='cfh-activity-date-row';
+  const dateLabel=el('label');
+  dateLabel.className='cfh-activity-date-picker';
   dateLabel.htmlFor=date.id;
+  const dateText=el('span','All dates ▾');
+  dateLabel.append(dateText,date);
+  const clear=button('Clear',()=>{date.value='';applyDate();date.focus();});
+  clear.hidden=true;
+  dateRow.append(dateLabel,clear);
   date.setAttribute('aria-label','Filter by date');
   const status=el('p');
   status.setAttribute('role','status');
@@ -123,7 +138,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
    chip.setAttribute('aria-pressed',String(!value));
    filters.append(chip);
   }
-  d.append(header,filters,dateLabel,date,status,list,more);
+  d.append(header,filters,dateRow,status,list,more);
   d.addEventListener('close',()=>{token++;d.remove();summary.focus();});
   document.body.append(d);
   d.showModal();
@@ -173,20 +188,60 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
      detailList.append(el('dt',label),dd);
      if(row.category==='Notes'&&label==='Note'&&value==='Checking note title…')noteTitle=dd;
     }
-    if(noteTitle)disclosure.addEventListener('toggle',async()=>{
-     if(!disclosure.open)return;
-     const noteId=row.after_data?.note_id||row.before_data?.note_id;
-     try{
-      const {data,error}=await client.rpc('cfh_history_note_title',{p_id:noteId});
-      noteTitle.textContent=error?'Note title unavailable':data||'Untitled, locked, or deleted note';
-     }catch{noteTitle.textContent='Note title unavailable';}
-    });
+    if(noteTitle){
+     let request=0;
+     const rendered=[];
+     disclosure.addEventListener('toggle',async()=>{
+      const revision=++request;
+      for(const node of rendered.splice(0))node.remove();
+      noteTitle.textContent='Checking note title…';
+      if(!disclosure.open)return;
+      const noteId=row.after_data?.note_id||row.before_data?.note_id;
+      const addDetail=(label,value)=>{
+       const key=el('dt',label),content=el('dd',value);
+       rendered.push(key,content);
+       detailList.append(key,content);
+      };
+      const addStatus=text=>{
+       const message=el('dd',text);
+       message.className='cfh-activity-note-status';
+       rendered.push(message);
+       detailList.append(message);
+      };
+      try{
+       const [name,change]=await Promise.all([
+        client.rpc('cfh_history_note_title',{p_id:noteId}),
+        client.from('cfh_note_activity_details').select('changes').eq('activity_id',row.id).maybeSingle()
+       ]);
+       if(request!==revision||!disclosure.open||!disclosure.isConnected)return;
+       noteTitle.textContent=name.error?'Note title unavailable':name.data||'Untitled, locked, or deleted note';
+       if(change.error){addStatus('Entry details unavailable.');return;}
+       const entries=change.data?.changes?.entries;
+       if(!Array.isArray(entries)||!entries.length){addStatus('Entry text wasn’t recorded or is unavailable.');return;}
+       for(const entry of entries){
+        const before=entry.before??'',after=entry.after??'';
+        addDetail(entry.label,before&&after?'Before: '+before+'\nAfter: '+after:after||before);
+       }
+       if(change.data.changes.omitted>0)addDetail('More changes',String(change.data.changes.omitted)+' additional changes');
+      }catch{
+       if(request===revision&&disclosure.open&&disclosure.isConnected){
+        noteTitle.textContent='Note title unavailable';
+        addStatus('Entry details unavailable.');
+       }
+      }
+     });
+    }
     disclosure.append(article,fields.length?detailList:el('p','Details weren’t recorded.'));
     list.append(disclosure);
    }
    before=data.at(-1)?.id??before;
   }
-  date.onchange=()=>void load();
+  function applyDate(){
+   dateText.textContent=date.value?headingFormat.format(new Date(date.value+'T12:00:00+08:00'))+' ▾':'All dates ▾';
+   clear.hidden=!date.value;
+   void load();
+  }
+  date.onchange=applyDate;
   void load();
  }
  let failed=false;queue?.onChange(()=>{const next=!!queue.error;if(next!==failed){failed=next;void client.rpc('cfh_log_sync_event',{p_action:next?'Sync failed':'Sync recovered'});}});window.addEventListener('online',()=>void client.rpc('cfh_log_sync_event',{p_action:'Online'}));

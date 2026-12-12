@@ -38,3 +38,5 @@
 - [ ] 49 — Compact Activity History with date groups, category filters and readable changes. Implemented in 3.9.7; verify on device.
 
 - [ ] 50 — Expandable Activity History rows with transaction category, description and amount, Calendar titles, details and before/after fields, and current unlocked note titles with changed sections. Older rows show saved details or an explicit fallback. Implemented in 3.9.8; phone verification pending.
+
+- [ ] 51 — Activity History one-line date filter and new unlocked-note entry text with before/after detail. Implemented in 3.9.9; device verification pending.
