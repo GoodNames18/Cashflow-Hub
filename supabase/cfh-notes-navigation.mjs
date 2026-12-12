@@ -38,7 +38,7 @@ export function installNotesDrawerGestures(page,drawer,{open,window:win=page.own
  };
  const cancel=event=>{event.preventDefault();drawer.close();};drawer.addEventListener('cancel',cancel);
  const allowed=()=>!page.hidden&&!drawer.open&&!doc.querySelector('dialog[open]')&&!doc.body.classList.contains('cfh-notes-editor-open')&&!doc.body.classList.contains('cfh-note-dragging');
- const down=event=>{start=null;if(!allowed()||event.isPrimary===false||event.button>0||event.target.closest('input,textarea,select,button,a,audio,[contenteditable="true"]'))return;start={x:event.clientX,y:event.clientY,id:event.pointerId,time:now()};};
+ const down=event=>{start=null;if((doc.documentElement?.classList.contains('cfh-ios-safe-area')&&event.clientX<=22)||!allowed()||event.isPrimary===false||event.button>0||event.target.closest('input,textarea,select,button,a,audio,[contenteditable="true"]'))return;start={x:event.clientX,y:event.clientY,id:event.pointerId,time:now()};};
  const up=event=>{const origin=start;start=null;if(!origin||event.pointerId!==origin.id||!allowed())return;const dx=event.clientX-origin.x,dy=event.clientY-origin.y;if(dx>=64&&Math.abs(dy)<=40&&dx>Math.abs(dy)*1.8&&now()-origin.time<650){ignoreClickUntil=now()+400;open();}};
  const reset=()=>{start=null;};
  const click=event=>{if(now()<ignoreClickUntil){event.preventDefault();event.stopImmediatePropagation();}};

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v392-ios-status-area';
+const CACHE_NAME = 'cashflow-hub-v393-edge-back';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

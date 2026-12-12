@@ -349,5 +349,6 @@
   "images/pnb-bank-logo.png",
   "supabase/cfh-loan.mjs",
   "supabase/cfh-global-features.mjs",
-  "supabase/cfh-cashback-model.mjs"
+  "supabase/cfh-cashback-model.mjs",
+  "supabase/cfh-edge-back.mjs"
 ]

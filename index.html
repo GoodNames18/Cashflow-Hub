@@ -12139,6 +12139,7 @@ setInterval(()=>cfhPushSync(),60000);
 <dialog id="twiceBankDialog" class="cfh-bank-dialog" aria-labelledby="twiceBankHeading"><form id="twiceBankForm"><h2 id="twiceBankHeading">PNB income</h2><label for="twiceBankKind">Type</label><select id="twiceBankKind"></select><label for="twiceBankAmount">Amount</label><input id="twiceBankAmount" inputmode="decimal" autocomplete="off" required placeholder="₱0.00"><label for="twiceBankDescription">Description (optional)</label><input id="twiceBankDescription" maxlength="160" autocomplete="off" placeholder="Add details"><div class="cfh-bank-status" id="twiceBankStatus" role="status"></div><div class="cfh-bank-actions"><button type="button" id="twiceBankCancel">Cancel</button><button type="submit" id="twiceBankSave">Save income</button></div></form></dialog>
 <script type="module" src="supabase/cfh-loan.mjs"></script>
 <script type="module" src="supabase/cfh-balance-ui.mjs"></script>
+<script type="module" src="./supabase/cfh-edge-back.mjs"></script>
 </body>
 </html>
 

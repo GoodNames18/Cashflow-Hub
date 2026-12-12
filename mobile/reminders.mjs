@@ -2,14 +2,14 @@ import { createNotificationReader } from '../supabase/functions/cfh-push/kernel.
 function key(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
 function idFor(value){let n=2166136261;for(const char of value)n=Math.imul(n^char.charCodeAt(0),16777619);return (n>>>0)%2147483646+1;}
 const issuerIcons = [
- [/^metrobank\b/i, 'metrobank'], [/^rcbc\b/i, 'rcbc'],
+ [/^metrobank\b/i, 'metrobank'], [/^(rcbc|rizal commercial banking)\b/i, 'rcbc'],
  [/^china\s?bank\b/i, 'chinabank'], [/^union\s?bank\b/i, 'unionbank'],
  [/^east\s?west\b/i, 'eastwest'], [/^atome\b/i, 'atome'],
- [/^bpi\b/i, 'bpi'], [/^bdo\b/i, 'bdo'], [/^security\s?bank\b/i, 'security_bank'],
- [/^hsbc\b/i, 'hsbc'], [/^pnb\b/i, 'pnb'], [/^aub\b/i, 'aub'], [/^maya\b/i, 'maya'],
+ [/^(bpi|bank of the philippine islands)\b/i, 'bpi'], [/^(bdo|banco de oro)\b/i, 'bdo'], [/^security\s?bank\b/i, 'security_bank'],
+ [/^hsbc\b/i, 'hsbc'], [/^(pnb|philippine national bank)\b/i, 'pnb'], [/^(aub|asia united bank)\b/i, 'aub'], [/^maya\b/i, 'maya'],
 ];
 function issuerIcon(title){
- if (!/ — (Statement|Due date)$/.test(title)) return null;
+ if (!/ — (Statement|Due date)$/i.test(title)) return null;
  const issuer=issuerIcons.find(([prefix])=>prefix.test(title));
  return issuer?'cfh_bank_'+issuer[1]:null;
 }
