@@ -442,9 +442,29 @@ function renderDividends(){
   const qty=document.createElement('span');qty.textContent=r.shares.toLocaleString('en-PH',{maximumFractionDigits:8})+' shares';
   const amount=document.createElement('strong');amount.textContent=(r.status==='paid'?'Received ':'Expected net ')+peso(dividendNet(r));footer.append(qty,amount);
   item.append(header,body,footer);
-  if(r.sourceUrl&&/^https:\/\/edge\.pse\.com\.ph\//.test(r.sourceUrl)){const link=document.createElement('a');link.href=r.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';link.className='cfh-announcement-source';link.textContent='PSE EDGE announcement ↗';item.append(link);const note=document.createElement('small');note.className='cfh-dividend-receipt-state';note.textContent='Estimated tax uses 10% unless a tax amount is recorded. Verify it against your broker’s notice when confirming. Eligibility is based on purchases before the ex-date.';item.append(note);}
+  const actions=document.createElement('div');
+  actions.className='cfh-dividend-calendar-actions';
+  if(r.sourceUrl&&/^https:\/\/edge\.pse\.com\.ph\//.test(r.sourceUrl)){
+   const note=document.createElement('small');
+   note.className='cfh-dividend-receipt-state cfh-dividend-tax-note';
+   note.textContent='Estimated tax uses 10% unless a tax amount is recorded. Verify it against your broker’s notice when confirming. Eligibility is based on purchases before the ex-date.';
+   item.append(note);
+   const link=document.createElement('a');
+   link.href=r.sourceUrl;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   link.className='cfh-dividend-source-button';
+   link.textContent='PSE EDGE ↗';
+   actions.append(link);
+  }
   if(r.receivedNetAmount!==undefined){const receipt=document.createElement('details');receipt.className='cfh-dividend-receipt-details';const summary=document.createElement('summary');summary.textContent='Receipt details';receipt.append(summary);const content=document.createElement('div');content.className='cfh-dividend-calendar-info';for(const [label,value] of [['Receipt Date',formatDate(r.paidDate)],['Expected Amount',peso(expectedDividendNet(r))],['Actually Received',peso(r.receivedNetAmount)],['Difference',(r.varianceAmount>0?'+':'')+peso(r.varianceAmount)],['Reference',r.reference||'—']]){const line=document.createElement('div');line.className='cfh-dividend-detail-row';const key=document.createElement('span'),val=document.createElement('strong');key.textContent=label;val.textContent=value;line.append(key,val);content.append(line);}receipt.append(content);item.append(receipt);}
-  if(dividendStatus==='upcoming'){const badge=document.createElement('small');badge.className='cfh-dividend-receipt-state';const state=dividendReceiptState(r,manilaToday());badge.textContent=state==='overdue'?'Payment date passed · Awaiting confirmation':state==='due'?'Payment due today · Awaiting confirmation':'Expected · Not yet confirmed';const paid=document.createElement('button');paid.type='button';paid.className='cfh-dividend-mark-paid';paid.textContent='Confirm Received';paid.onclick=()=>openDividendReceipt(r);item.append(badge,paid);}
+  const paid=document.createElement('button');
+  paid.type='button';
+  paid.className='cfh-dividend-mark-paid';
+  paid.textContent='Confirm Received';
+  paid.onclick=()=>openDividendReceipt(r);
+  actions.append(paid);
+  item.append(actions);
 
   box.append(item);
  }
