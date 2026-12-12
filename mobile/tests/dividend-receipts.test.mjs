@@ -88,8 +88,9 @@ test('reopened past-date receipt returns to Upcoming and reconfirmation does not
 test('dividend income credits scheduled payouts once per broker and uses the actual amount after confirmation',async()=>{
  const {withDividendIncome}=await import('../../supabase/cfh-dividend-receipts.mjs');
  const linked={id:'cash-1',kind:'cash',asset:'stock',broker:pending.broker,action:'deposit',price:100,cashSource:'dividend',dividendRecordId:pending.id};
- const cash=(records,dividends,today)=>withDividendIncome(records,dividends,today).filter(r=>r.cashSource==='dividend');
+ const cash=(records,dividends,today)=>withDividendIncome(records,dividends,today,'2026-10-20').filter(r=>r.cashSource==='dividend');
  assert.deepEqual(cash([], [pending], '2026-10-19'),[]);
+ assert.deepEqual(withDividendIncome([], [pending], '2026-12-12'),[]);
  const estimate=cash([], [pending], '2026-10-20')[0];
  assert.equal(estimate.price,100);
  assert.equal(estimate.dividendEstimated,true);

@@ -53,7 +53,7 @@ export function sortDividendHistory(rows,tab){
 }
 
 // Project one cash credit per entitlement from its latest receipt or scheduled estimate.
-export function withDividendIncome(records, dividends, today){
+export function withDividendIncome(records, dividends, today, startDate='2026-12-12'){
  const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'});
  const openings=new Map();
  const linked=new Map();
@@ -84,7 +84,7 @@ export function withDividendIncome(records, dividends, today){
   const date=paid?(row.paidDate||row.paymentDate):row.paymentDate;
   if(!date||date>today||row.verification==='user_reopened')continue;
   // A recorded balance is a broker cash snapshot, including earlier credits.
-  if(!existing&&date<=(openings.get(row.broker)||''))continue;
+  if(!existing&&(date<startDate||date<=(openings.get(row.broker)||'')))continue;
   const price=paid?money(row.receivedNetAmount??row.netAmount??dividendNet(row)):expectedDividendNet(row);
   if(!Number.isFinite(price)||price<=0)continue;
   entries.push({...existing,id:existing?.id||'dividend-cash:'+receiptId,
