@@ -5,12 +5,25 @@ const activityActions={Added:'added',Edited:'edited',Deleted:'deleted',Restored:
 const activityChannels={gcash:'GCash',maya:'Maya',cash:'Cash',bank:'Bank'};
 const activityNames={Notes:'Note',Calendar:'Calendar entry',Settings:'Setting',Investments:'Investment',Installments:'Installment',Cashback:'Cashback',Sync:'Sync'};
 function activityIcon(category){return ({Notes:'✎',Transactions:'₱',Calendar:'▦',Settings:'⚙',Sync:'↻'})[category]||'•';}
+function moneyFlowExpense(row){
+ if(row.category!=='Transactions'||row.label!=='money_flow')return null;
+ const current=row.action==='Deleted'?row.before_data:row.after_data;
+ const category=typeof current?.category==='string'?current.category.trim():'';
+ if(!category||category.toLowerCase()==='income')return null;
+ const description=typeof current?.description==='string'?current.description.trim():'';
+ return {description,category};
+}
+export function activitySubtitle(row){
+ const expense=moneyFlowExpense(row);
+ return expense?'Money Flow · Expenses · '+expense.category:'';
+}
 export function activityText(row){
  const action=Object.hasOwn(activityActions,row.action)?activityActions[row.action]:'updated';
  if(row.category==='Transactions'){
   const current=row.action==='Deleted'?row.before_data:row.after_data;
   const rawChannel=String(current?.category??'').trim().toLowerCase();
-  const channel=Object.hasOwn(activityChannels,rawChannel)?activityChannels[rawChannel]:'Transaction';
+  const expense=moneyFlowExpense(row);
+  const channel=expense?(expense.description||expense.category):(Object.hasOwn(activityChannels,rawChannel)?activityChannels[rawChannel]:'Transaction');
   const amount=current?.amount;
   if(typeof amount!=='number'||!Number.isFinite(amount))return channel+' '+action;
   const format=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:0,maximumFractionDigits:2});
@@ -85,6 +98,8 @@ const activityStyles=`
 .cfh-activity-feed details[open]>summary::after{transform:rotate(90deg)}
 .cfh-activity-feed dl{margin:0 0 10px 41px;font-size:13px;display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:6px 10px}
 .cfh-activity-feed dt{font-weight:600}.cfh-activity-feed dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.cfh-activity-summary-copy{min-width:0;overflow-wrap:anywhere}
+.cfh-activity-summary-copy small{margin-top:2px;font-size:12px;line-height:1.3}
 .cfh-activity-feed time{color:#59556d;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 `;
 export function mountGlobalFeatures(client,owner,queue){if(document.getElementById('cfhActivityButton'))return;
@@ -179,7 +194,14 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
     mark.setAttribute('aria-hidden','true');
     const timestamp=el('time',timeFormat.format(time));
     timestamp.dateTime=time.toISOString();
-    article.append(mark,el('strong',activityText(row)),timestamp);
+    const title=el('strong',activityText(row));
+    const subtitle=activitySubtitle(row);
+    const copy=subtitle?el('span'):title;
+    if(subtitle){
+     copy.className='cfh-activity-summary-copy';
+     copy.append(title,el('small',subtitle));
+    }
+    article.append(mark,copy,timestamp);
     const fields=activityDetails(row);
     const detailList=el('dl');
     let noteTitle=null;
