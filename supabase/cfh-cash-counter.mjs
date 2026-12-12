@@ -84,7 +84,38 @@ export function mountMoneyPage(root,storage,options={}){
  const buttons=[...root.querySelectorAll('[data-money-tab]')];
  function select(id,focus=false){for(const b of buttons){const active=b.dataset.moneyTab===id;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;root.querySelector('#moneyPanel-'+b.dataset.moneyTab).hidden=!active;if(active){if(focus)b.focus();b.scrollIntoView?.({block:'nearest',inline:'nearest'});}}}
  for(const b of buttons){b.onclick=()=>select(b.dataset.moneyTab);b.onkeydown=event=>{const i=buttons.indexOf(b);let next;if(event.key==='ArrowRight')next=(i+1)%buttons.length;if(event.key==='ArrowLeft')next=(i+buttons.length-1)%buttons.length;if(event.key==='Home')next=0;if(event.key==='End')next=buttons.length-1;if(next!==undefined){event.preventDefault();select(buttons[next].dataset.moneyTab,true);}};}
- return cleanup;
+ const panels=[...root.querySelectorAll('[role="tabpanel"]')];
+ let swipe=null;
+ function startSwipe(event){
+  swipe=null;
+  const touch=event.touches[0];
+  if(event.touches.length!==1||touch.clientX<32||touch.clientX>root.ownerDocument.documentElement.clientWidth-32)return;
+  if(event.target.closest('button,input,select,textarea,a,summary,[contenteditable],dialog'))return;
+  swipe={x:touch.clientX,y:touch.clientY,id:touch.identifier};
+ }
+ function cancelSwipe(){swipe=null;}
+ function finishSwipe(event){
+  const start=swipe;
+  cancelSwipe();
+  const end=[...event.changedTouches].find(touch=>touch.identifier===start?.id);
+  if(!end||event.defaultPrevented)return;
+  const dx=end.clientX-start.x,dy=end.clientY-start.y;
+  if(Math.abs(dx)<55||Math.abs(dx)<Math.abs(dy)*1.5)return;
+  const index=buttons.findIndex(button=>button.getAttribute('aria-selected')==='true');
+  const next=buttons[index+(dx<0?1:-1)];
+  if(next)select(next.dataset.moneyTab);
+ }
+ const swipeListeners=[['touchstart',startSwipe],['touchend',finishSwipe],['touchcancel',cancelSwipe]];
+ for(const panel of panels){
+  panel.style.touchAction='pan-y pinch-zoom';
+  for(const [type,listener] of swipeListeners)panel.addEventListener(type,listener,{passive:true});
+ }
+ return ()=>{
+  for(const panel of panels){
+   for(const [type,listener] of swipeListeners)panel.removeEventListener(type,listener);
+  }
+  cleanup();
+ };
 }
 if (typeof document !== 'undefined') {
  const root=document.getElementById('cfhCashPage');
