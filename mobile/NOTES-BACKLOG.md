@@ -48,3 +48,5 @@
 - [ ] 54 — Identify Money Flow expenses in collapsed Activity History rows using the description (or category), amount and action, with Money Flow · Expenses · category below. Keep other rows unchanged. Implemented in 4.0.4; device verification pending.
 
 - [ ] 55 — Extend readable collapsed Activity History labels beyond Money Flow expenses to the other Money transaction tabs. Use the saved description, category, or tab to identify each row without expanding it. Example: Xerox · ₱10 added, with Printing · Income underneath. Preserve the #54 Money Flow expense format, amount/action/time, expandable details, and non-Money rows. Apply to old and new rows where identifying data exists.
+
+- [ ] 56 — Move the EastWest Platinum Visa 8.88% Cashback Tracker’s Sync Google Sheets button to Settings → Money → EastWest 8.88% Tracker. Keep the Google Sheets connection status visible on the tracker and the sync control usable directly from Settings. Remove the duplicate button from the tracker and preserve its data, read-only fallback, and sync behavior. Separate from #30 live-sync verification.
