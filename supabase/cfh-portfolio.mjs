@@ -1,7 +1,7 @@
 import {numberValue} from './cfh-number-format.mjs';
 import {readOrderImage,warmOrderReader} from './cfh-order-ocr.mjs';
 import {expectedAnnouncements,mergeAnnouncements} from './cfh-market-announcements.mjs';
-import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,dividendHistoryTab,dividendHistoryTotals,sortDividendHistory} from './cfh-dividend-receipts.mjs';
+import {dividendBreakdown,expectedDividendNet,dividendNet,latestDividends,dividendReceiptState,confirmDividendReceipt,reopenDividendReceipt,dividendHistoryTab,dividendHistoryTotals,sortDividendHistory} from './cfh-dividend-receipts.mjs';
 import {mountCryptoNav} from './cfh-crypto-nav.mjs';
 import {holdingSortChoices,validHoldingSort,sortHoldings} from './cfh-portfolio-sort.mjs';
 import {resolvePurchaseFees} from './cfh-portfolio-fees.mjs';
@@ -368,8 +368,22 @@ function updateDividendReceipt(event){
 }
 function saveDividendReceipt(e){
  e.preventDefault();const f=e.target,button=f.querySelector('[type=submit]');button.disabled=true;
- try{const row=currentDividends().find(r=>(r.recordId||r.id)===confirmationRecordId);if(!row)throw Error('Dividend record was not found.');const confirmed=confirmDividendReceipt(row,{amount:f.elements.amount.value.replace(/,/g,''),paidDate:f.elements.paidDate.value,reference:f.elements.reference.value,tax:f.elements.tax.value.replace(/,/g,'')});editingId=crypto.randomUUID();localSave({...confirmed,id:editingId});close('cfhDividendReceiptModal');confirmationRecordId=null;dividendStatus='paid';renderHistoryView();window.scrollTo({top:0,behavior:'instant'});}
+ try{const row=currentDividends().find(r=>(r.recordId||r.id)===confirmationRecordId);if(!row)throw Error('Dividend record was not found.');const confirmed=confirmDividendReceipt(row,{amount:f.elements.amount.value.replace(/,/g,''),paidDate:f.elements.paidDate.value,reference:f.elements.reference.value,tax:f.elements.tax.value.replace(/,/g,'')});editingId=crypto.randomUUID();localSave({...confirmed,id:editingId});close('cfhDividendReceiptModal');confirmationRecordId=null;selectDividendStatus('paid',true);}
  catch(error){$('cfhDividendReceiptStatus').textContent=error.message;}finally{button.disabled=false;}
+}
+function selectDividendStatus(next,force=false){
+ if(!['paid','upcoming'].includes(next)||(!force&&dividendStatus===next))return;
+ dividendStatus=next;renderHistoryView();window.syncActivePageHeight?.();window.scrollTo({top:0,behavior:'instant'});
+}
+function moveDividendToUpcoming(row,button){
+ if(!window.confirm('Move '+row.symbol+' back to Upcoming? Its confirmed receipt will no longer count toward Paid totals.'))return;
+ button.disabled=true;
+ try{
+  const latest=currentDividends().find(r=>(r.recordId||r.id)===(row.recordId||row.id));
+  if(!latest||latest.status!=='paid')throw Error('This dividend is no longer confirmed.');
+  const reopened=reopenDividendReceipt(latest);editingId=null;
+  localSave(reopened);selectDividendStatus('upcoming');
+ }catch(error){window.alert(error.message);button.disabled=false;}
 }
 function renderDividends(){
  const box=$('cfhPortfolioDividendList');if(!box)return;box.replaceChildren();
@@ -400,6 +414,7 @@ function renderDividends(){
   if(estimated){const badge=document.createElement('small');badge.className='cfh-dividend-receipt-state';badge.textContent='Estimated — Double-check broker';details.append(badge);}
   item.append(header,body);
   if(estimated){const note=document.createElement('p');note.className='cfh-dividend-receipt-state';note.textContent='Scheduled payment date passed. This is not a confirmed receipt. Double-check your broker and correct the actual amount, date and tax.';body.append(note);if(r.sourceUrl&&/^https:\/\/edge\.pse\.com\.ph\//.test(r.sourceUrl)){const link=document.createElement('a');link.href=r.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='PSE EDGE announcement ↗';body.append(link);}const paid=document.createElement('button');paid.type='button';paid.className='cfh-dividend-mark-paid';paid.textContent='Confirm / Correct Receipt';paid.onclick=()=>openDividendReceipt(r);body.append(paid);}
+  if(!estimated){const reopen=document.createElement('button');reopen.type='button';reopen.className='cfh-dividend-reopen';reopen.textContent='Move to Upcoming';reopen.onclick=()=>moveDividendToUpcoming(r,reopen);body.append(reopen);}
   box.append(item);continue;
  }
   const item=document.createElement('article');item.className='cfh-dividend-card cfh-dividend-calendar-card';
@@ -669,7 +684,7 @@ export function mountPortfolio(){
    return;
   }
   const next=dx<0?'upcoming':'paid';
-  if(dividendStatus!==next){dividendStatus=next;renderHistoryView();}
+  selectDividendStatus(next);
  },{passive:false,capture:true});
  swipeSurface.addEventListener('touchcancel',()=>{sectionTouch=null;},{passive:true,capture:true});
  swipeSurface.addEventListener('click',e=>{if(Date.now()<sectionSwipeUntil){e.preventDefault();e.stopImmediatePropagation();}},true);

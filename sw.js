@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v393-edge-back';
+const CACHE_NAME = 'cashflow-hub-v394-dividend-tabs';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

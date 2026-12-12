@@ -69,3 +69,18 @@ test('newly confirmed historical receipt sorts first without altering payment da
  assert.equal(recent.paymentDate,pending.paymentDate);
  assert.deepEqual(sortDividendHistory([{...pending,id:'later',paymentDate:'2026-10-25'},pending],'upcoming').map(r=>r.id),[pending.id,'later']);
 });
+
+test('reopened past-date receipt returns to Upcoming and reconfirmation does not duplicate it',async()=>{
+ const {reopenDividendReceipt,dividendHistoryTab,dividendHistoryTotals}=await import('../../supabase/cfh-dividend-receipts.mjs');
+ const paid={...confirmDividendReceipt(pending,{amount:'90',paidDate:'2026-10-21'},now),id:'paid',at:now.toISOString()};
+ const reopened={...reopenDividendReceipt(paid),id:'reopened',at:'2026-10-23T09:00:00Z'};
+ assert.equal(reopened.paymentDate,pending.paymentDate);
+ assert.equal(reopened.recordId,pending.id);
+ assert.equal(reopened.receivedNetAmount,undefined);
+ assert.equal(dividendHistoryTab(reopened,'2026-10-24'),'upcoming');
+ assert.deepEqual(dividendHistoryTotals(latestDividends([pending,paid,reopened])),{confirmed:0,estimated:100});
+ const again={...confirmDividendReceipt(reopened,{amount:'95',paidDate:'2026-10-22'},new Date('2026-10-24T09:00:00Z')),id:'again',at:'2026-10-24T09:00:00Z'};
+ assert.deepEqual(dividendHistoryTotals(latestDividends([pending,paid,reopened,again])),{confirmed:95,estimated:0});
+ assert.equal(dividendHistoryTab(again,'2026-10-24'),'paid');
+ assert.throws(()=>reopenDividendReceipt(reopened),/Only confirmed/);
+});
