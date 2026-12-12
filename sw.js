@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v394-dividend-tabs';
+const CACHE_NAME = 'cashflow-hub-v394-ios-note-status-bar';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{

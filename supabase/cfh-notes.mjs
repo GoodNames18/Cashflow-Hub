@@ -195,6 +195,13 @@ const colorBox=$('cfhNotesEditorBox');
 const colorScroll=colorBox.querySelector('.cfh-note-editor-content');
 // iOS can expose the layout viewport behind the visual viewport while typing.
 const iosNotes=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standaloneNotes=iosNotes&&(navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches);
+const noteStatusBar=standaloneNotes?el('div','cfh-note-status-bar-fill'):null;
+if(noteStatusBar){
+ noteStatusBar.hidden=true;
+ noteStatusBar.setAttribute('aria-hidden','true');
+ document.body.append(noteStatusBar);
+}
 let noteThemeOriginal=null;
 function syncNoteSafeArea(){
  if(!iosNotes||$('cfhNotesEditor').hidden)return;
@@ -207,12 +214,14 @@ function syncNoteSafeArea(){
  root.classList.add('cfh-ios-note-open');
  root.style.setProperty('--cfh-ios-note-top',top);
  root.style.setProperty('--cfh-ios-note-bottom',bottom);
+ if(noteStatusBar)noteStatusBar.hidden=false;
  if(theme&&theme.content!==top)theme.content=top;
 }
 function restoreNoteSafeArea(){
  if(!iosNotes)return;
  const root=document.documentElement;
  root.classList.remove('cfh-ios-note-open');
+ if(noteStatusBar)noteStatusBar.hidden=true;
  root.style.removeProperty('--cfh-ios-note-top');root.style.removeProperty('--cfh-ios-note-bottom');
  const theme=document.querySelector('meta[name="theme-color"]');
  if(theme&&noteThemeOriginal!==null)theme.content=noteThemeOriginal;
@@ -1173,6 +1182,15 @@ input.cfh-credential-wrong{border-color:#d32f2f!important;color:#d32f2f!importan
 #cfhNotesEditorBox.cfh-note-color-preview-active .cfh-note-editor-footer,#cfhNotesEditorBox.cfh-note-color-preview-active .cfh-note-editor-panel{background:var(--cfh-note-bottom-color,var(--cfh-note-background))}
 #cfhNotesEditorBox.cfh-note-colors-disabled [data-note-background]{background-color:transparent!important}
 html.cfh-ios-note-open{background:var(--cfh-ios-note-top,#fff)!important}html.cfh-ios-note-open body{background:linear-gradient(to bottom,var(--cfh-ios-note-top,#fff) 0px,var(--cfh-ios-note-top,#fff) env(safe-area-inset-top,0px),var(--cfh-ios-note-bottom,#fff) env(safe-area-inset-top,0px))!important}html.cfh-ios-note-open #cfhNotesPage{visibility:hidden}html.cfh-ios-note-open body::before{content:"";position:fixed;inset:0;z-index:10010;pointer-events:none;background:linear-gradient(to bottom,var(--cfh-ios-note-top,#fff) 0px,var(--cfh-ios-note-top,#fff) max(env(safe-area-inset-top),1px),var(--cfh-ios-note-bottom,#fff) max(env(safe-area-inset-top),1px));height:100lvh}html.cfh-ios-note-open #cfhNotesEditor{background:var(--cfh-ios-note-bottom,#fff)}html.cfh-ios-safe-area #cfhNotesEditorBox .cfh-note-editor-header{padding-top:calc(8px + env(safe-area-inset-top,0px));background:var(--cfh-ios-note-top,var(--cfh-note-background,#fff));box-shadow:0 calc(-1 * env(safe-area-inset-top,0px)) 0 var(--cfh-ios-note-top,#fff)}
+.cfh-note-status-bar-fill[hidden]{display:none!important}
+.cfh-note-status-bar-fill{
+ position:fixed;
+ inset:0 0 auto;
+ height:env(safe-area-inset-top,0px);
+ z-index:20020;
+ pointer-events:none;
+ background-color:var(--cfh-ios-note-top,#fff);
+}
 #cfhNotesEditorBox .cfh-note-editor-header,#cfhNotesEditorBox .cfh-note-editor-footer{transition:background-color .15s ease}
 .cfh-note-color-checked-toggle{background:var(--cfh-note-last-color,var(--cfh-note-background));color:inherit;border:0;margin:0;padding:10px 22px;text-align:left}
 .cfh-note-color-preview[hidden]{display:none!important}
