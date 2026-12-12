@@ -54,3 +54,5 @@
 - [ ] 57 — Swipe between subtabs inside Money. Swipe left across the content to open the next subtab and swipe right to open the previous one, following the visible tab order. Keep the selected tab visible in the tab bar and preserve vertical scrolling and the existing edge-swipe Back gesture.
 
 - [ ] 58 — Group rapid checklist changes in Activity History. Record one entry per checklist item after 3 seconds without a change to that item, restarting the timer on each change. If a new item is edited before the timer ends, log it once as added with its final text. If the note closes sooner, record pending entries immediately. Later edits get a separate entry with before and after text. Keep note autosave on its existing schedule.
+
+- [ ] 59 — Pin Add transaction to the bottom of the EastWest cashback tracker, above the app navigation. Keep it visible while Recent activity or See all scrolls, with room for the last row to clear the button. Preserve tap-to-open and the disabled state in read-only mode.
