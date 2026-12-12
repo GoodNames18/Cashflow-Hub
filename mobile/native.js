@@ -9,7 +9,7 @@ const CalendarExport=registerPlugin('CalendarExport');
 const OrderScreenshot=registerPlugin('OrderScreenshot');
 window.cfhRecognizeOrderImage=image=>OrderScreenshot.recognize({image});
 const PLAN='cfh-native-alarm-plan-v1';
-const KEYS=['cfh_card_panel_preferences_v1','cfh_eastwest_cycle_overrides_v1','cfh_calendar_bells_v1','cfh_calendar_event_deletions_v1','cfh_metrobank_due_overrides_v1','cfh_metrobank_status_v1','cfh_calendar_entries_v1'];
+const KEYS=['cfh_card_panel_preferences_v1','cfh_eastwest_cycle_overrides_v1','cfh_calendar_bells_v1','cfh_calendar_event_deletions_v1','cfh_metrobank_due_overrides_v1','cfh_metrobank_status_v1','cfh_calendar_entries_v1','cfh-ex-dividend-reminders-v1'];
 const ENABLED='cfh-native-reminders-enabled';let timer,last='';
 const status=text=>window.cfhPushStatus?.(text);
 function key(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
@@ -51,7 +51,7 @@ if(Capacitor.isNativePlatform()){
  window.cfhPushSync=async()=>schedule();window.cfhPushQueue=queue;
  window.addEventListener('cfh-native-schedule-change',queue);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);backgroundSchedule();}else queue();});
- LocalNotifications.addListener('localNotificationActionPerformed',()=>{window.showAppPage?.('calendar');});
+ LocalNotifications.addListener('localNotificationActionPerformed',({notification})=>{window.showAppPage?.(notification.extra?.page==='crypto'?'crypto':'calendar');});
  mountDiagnostics();queue();
 }
 

@@ -392,7 +392,26 @@ function moveDividendToUpcoming(row,button){
   localSave(reopened);selectDividendStatus('upcoming');
  }catch(error){window.alert(error.message);button.disabled=false;}
 }
+const exDividendEnabledKey='cfh-ex-dividend-reminders-enabled';
+const exDividendScheduleKey='cfh-ex-dividend-reminders-v1';
+function syncExDividendReminders(){
+ const panel=$('cfhExDividendReminders'),control=$('cfhExDividendRemindersEnabled');
+ if(!panel||!control||!window.CFH_NATIVE)return;
+ panel.hidden=false;
+ const enabled=localStorage.getItem(exDividendEnabledKey)==='true';
+ control.checked=enabled;
+ const symbols=new Set(watchlist);
+ for(const row of state.rows)if(row.kind==='purchase'&&row.asset==='stock')symbols.add(row.symbol);
+ const entries=enabled?marketFeed.dividends.filter(row=>symbols.has(row.symbol)&&row.exDate>manilaToday())
+  .map(({symbol,exDate})=>({symbol,exDate}))
+  .sort((a,b)=>a.exDate.localeCompare(b.exDate)||a.symbol.localeCompare(b.symbol)):[];
+ const signature=JSON.stringify([...new Map(entries.map(row=>[row.symbol+'|'+row.exDate,row])).values()].slice(0,400));
+ if(localStorage.getItem(exDividendScheduleKey)===signature)return;
+ localStorage.setItem(exDividendScheduleKey,signature);
+ window.dispatchEvent(new Event('cfh-native-schedule-change'));
+}
 function renderDividends(){
+ syncExDividendReminders();
  const box=$('cfhPortfolioDividendList');if(!box)return;box.replaceChildren();
  const today=manilaToday(),rows=sortDividendHistory(currentDividends().filter(r=>dividendHistoryTab(r,today)===dividendStatus),dividendStatus);
  const total=document.createElement('p');total.className='cfh-dividend-list-total';const totals=dividendHistoryTotals(rows);total.textContent=dividendStatus==='paid'?'Confirmed receipts · '+peso(totals.confirmed)+(totals.estimated?' · Estimated · '+peso(totals.estimated):''):'Expected dividends · Net after tax · '+peso(totals.estimated);box.append(total);
@@ -717,6 +736,11 @@ export function mountPortfolio(){
  swipeSurface.addEventListener('click',e=>{if(Date.now()<sectionSwipeUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 
  mountMoney();
+ $('cfhExDividendRemindersEnabled').onchange=event=>{
+  localStorage.setItem(exDividendEnabledKey,String(event.target.checked));
+  syncExDividendReminders();
+  if(event.target.checked)void refreshMarketNews(true);
+ };
  window.addEventListener('resize',updateDividendReceiptViewport);
  window.visualViewport?.addEventListener('resize',updateDividendReceiptViewport);
  window.visualViewport?.addEventListener('scroll',updateDividendReceiptViewport);

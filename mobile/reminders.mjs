@@ -13,6 +13,31 @@ function issuerIcon(title){
  const issuer=issuerIcons.find(([prefix])=>prefix.test(title));
  return issuer?'cfh_bank_'+issuer[1]:null;
 }
+function addExDividendJobs(jobs,snapshot,now){
+ const saved=snapshot['cfh-ex-dividend-reminders-v1'];
+ if(!saved)return;
+ let rows;
+ try{rows=JSON.parse(saved);}catch{return;}
+ if(!Array.isArray(rows))return;
+ const seen=new Set();
+ for(const row of rows.slice(0,400)){
+  if(!row||!(/^[A-Z0-9][A-Z0-9.-]{0,11}$/).test(row.symbol)||!(/^\d{4}-\d{2}-\d{2}$/).test(row.exDate))continue;
+  const day=Date.parse(row.exDate+'T00:00:00Z');
+  if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==row.exDate)continue;
+  const id='ex-dividend:'+row.symbol+':'+row.exDate;
+  if(seen.has(id))continue;
+  seen.add(id);
+  let prior=day-86400000;
+  while([0,6].includes(new Date(prior).getUTCDay()))prior-=86400000;
+  const at=new Date(prior+3600000); // 09:00 Manila = 01:00 UTC.
+  if(at<=now)continue;
+  const stamp=at.getTime();
+  if(!jobs.has(stamp))jobs.set(stamp,{at,entries:[]});
+  const title=row.symbol+' · Ex-dividend reminder';
+  const body='Ex-date: '+row.exDate+'. Review the stock and market schedule.';
+  jobs.get(stamp).entries.push({entry:{id,title,date:row.exDate,page:'crypto',body},before:1});
+ }
+}
 export function reminderJobs(snapshot,now=new Date()){
   const jobs=new Map(),used=new Set(),visibleIds=new Set(),seen=new Set(),entriesForDate=createNotificationReader(snapshot);
   // Refilled whenever the app opens or a synced schedule changes.
@@ -30,9 +55,10 @@ export function reminderJobs(snapshot,now=new Date()){
     }
    }
   }
+  addExDividendJobs(jobs,snapshot,now);
   // Keep one wake-up per time; Android publishes each item as its own notification.
   const notifications=Array.from(jobs.values()).sort((a,b)=>a.at-b.at).slice(0,400).map(job=>{
-   const titles=job.entries.map(({entry,before})=>entry.title+' · '+(before===0?'Today':before+' days before'));
+   const titles=job.entries.map(({entry,before})=>entry.body||entry.title+' · '+(before===0?'Today':before+' days before'));
    let id=idFor('cfh|'+job.at.toISOString());while(used.has(id))id=id%2147483646+1;used.add(id);
    const items=job.entries.map(({entry,before},index)=>{
     let visibleId=-idFor(JSON.stringify(['cfh-item',job.at.toISOString(),entry.id,entry.date,before]));
@@ -41,7 +67,7 @@ export function reminderJobs(snapshot,now=new Date()){
     const largeIcon=issuerIcon(entry.title);
     return {id:visibleId,title:entry.title,body:titles[index],...(largeIcon?{largeIcon}:{})};
    });
-   return {id,title:job.entries.length===1?job.entries[0].entry.title:'Cashflow Hub · '+job.entries.length+' reminders',body:titles.join('\n'),largeBody:titles.join('\n'),smallIcon:'ic_stat_reminder',largeIcon:(items.length===1&&items[0].largeIcon)||'cfh_app_icon',channelId:'cfh-reminders',schedule:{at:job.at,allowWhileIdle:true},extra:{page:'calendar',...(items.length>1?{cfhItems:items}:{})}};
+   return {id,title:job.entries.length===1?job.entries[0].entry.title:'Cashflow Hub · '+job.entries.length+' reminders',body:titles.join('\n'),largeBody:titles.join('\n'),smallIcon:'ic_stat_reminder',largeIcon:(items.length===1&&items[0].largeIcon)||'cfh_app_icon',channelId:'cfh-reminders',schedule:{at:job.at,allowWhileIdle:true},extra:{page:job.entries.every(({entry})=>entry.page==='crypto')?'crypto':'calendar',...(items.length>1?{cfhItems:items}:{})}};
   });
   return notifications;
 }
