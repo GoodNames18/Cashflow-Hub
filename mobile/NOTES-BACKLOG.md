@@ -52,3 +52,5 @@
 - [ ] 56 — Move the EastWest Platinum Visa 8.88% Cashback Tracker’s Sync Google Sheets button to Settings → Money → EastWest 8.88% Tracker. Keep the Google Sheets connection status visible on the tracker and the sync control usable directly from Settings. Remove the duplicate button from the tracker and preserve its data, read-only fallback, and sync behavior. Separate from #30 live-sync verification.
 
 - [ ] 57 — Swipe between subtabs inside Money. Swipe left across the content to open the next subtab and swipe right to open the previous one, following the visible tab order. Keep the selected tab visible in the tab bar and preserve vertical scrolling and the existing edge-swipe Back gesture.
+
+- [ ] 58 — Group rapid checklist changes in Activity History. Record one entry per checklist item after 3 seconds without a change to that item, restarting the timer on each change. If a new item is edited before the timer ends, log it once as added with its final text. If the note closes sooner, record pending entries immediately. Later edits get a separate entry with before and after text. Keep note autosave on its existing schedule.
