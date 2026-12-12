@@ -36,3 +36,5 @@
 - [ ] 48 — Contain native date/time pickers in Add to Calendar, including iPhone Home Screen app. Implemented in 3.9.6; device verification pending.
 
 - [ ] 49 — Compact Activity History with date groups, category filters and readable changes. Implemented in 3.9.7; verify on device.
+
+- [ ] 50 — Activity History details: keep the compact feed with expandable rows. For future Money activity record the Money tab, category and amount changes; for Calendar record the task/event title and changed fields with readable before/after values; for Notes record the unlocked note title and edit action while keeping locked-note titles and all note contents private. Exclude raw JSON and sensitive data. For older rows display available details and explicitly indicate when details were not recorded.
