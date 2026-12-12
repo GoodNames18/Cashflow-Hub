@@ -44,3 +44,5 @@
 - [ ] 52 — Dividend Income in broker buying power and Manage Money across all brokers. Scheduled net estimates appear on payment date; confirmation replaces the estimate, reopening removes it, and existing linked credits count once. Implemented in 4.0.0; device verification pending.
 
 - [ ] 53 — Opt-in Android ex-dividend reminders for holdings and watchlist at 9:00 AM Philippine time on the previous weekday. Implemented in 4.0.1; device verification pending.
+
+- [ ] 54 — Identify Money transactions in collapsed Activity History rows. Show the saved description when available (e.g. Gas · ₱411 added), with the Money tab and category as a compact subtitle (Money Flow · Transportation). Fall back to category, then Money tab, then Transaction when identifying fields are missing. Preserve readable labels such as GCash, action, amount, timestamp, and expandable details. Cover added, edited, deleted, and restored entries, including older rows with available data.
