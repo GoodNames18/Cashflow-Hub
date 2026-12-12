@@ -3616,6 +3616,10 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
     <div class="cfh-settings-calendar">
       <div id="cfhMoreCalendarSync"></div>
       <div id="cfhMoreCalendarReminders"></div>
+      <div id="cfhExDividendReminders" class="cfh-push-panel" hidden>
+        <label><input type="checkbox" id="cfhExDividendRemindersEnabled"> <strong>Ex-dividend reminders</strong></label>
+        <p>Holdings and watchlist · Previous weekday at 9:00 AM PH time · Android notifications required</p>
+      </div>
       <div>
         <button type="button" class="cfh-schedule-past-toggle" onclick="cfhExportCardDueDates(this)" title="Export 12 months of upcoming unpaid card due dates">Export Card Due Dates (.ics)</button>
         <div id="cfhDueDateExportStatus" class="dashboard-message" role="status"></div>
@@ -11721,7 +11725,6 @@ window.cfhRefreshTestTab = function(page) {
   <div id="cfhPortfolioTransactions" tabindex="0" role="region" aria-label="Investment transactions"></div>
   <section id="cfhPortfolioDividendSection" hidden>
    <div id="cfhPortfolioDividendStatuses" class="cfh-portfolio-assets" role="group" aria-label="Dividend status"><button type="button" data-dividend-status="paid" aria-pressed="false">Paid</button><button type="button" data-dividend-status="upcoming" aria-pressed="true">Upcoming</button></div>
-   <div id="cfhExDividendReminders" hidden><label><input type="checkbox" id="cfhExDividendRemindersEnabled"> Ex-dividend reminders</label><small style="display:block">Holdings and watchlist · Previous weekday, 9:00 AM PH time · Android notifications required</small></div>
    <p id="cfhDividendAnnouncementStatus" role="status"></p><div id="cfhPortfolioDividendList" role="region" aria-label="Dividend records"></div>
   </section>
  </div>

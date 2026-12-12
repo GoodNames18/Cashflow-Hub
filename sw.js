@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cashflow-hub-v401-ex-dividend-reminders';
+const CACHE_NAME = 'cashflow-hub-v402-reminder-settings';
 const BASE=new URL('./',self.location.href);
 const assetURL=path=>new URL(path,BASE).href;
 self.addEventListener('install',event=>{
