@@ -299,6 +299,13 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   const parsed=new Date(value);
   return Number.isNaN(parsed.getTime())?value:statementFormat.format(parsed);
  };
+ const pickerDate=value=>{
+  const numeric=/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/.exec(value.trim());
+  if(!numeric)return statementDate(value);
+  const [,month,day,year]=numeric.map(Number);
+  const date=new Date(Date.UTC(2000+year,month-1,day));
+  return date.getUTCMonth()===month-1&&date.getUTCDate()===day?statementFormat.format(date):value;
+ };
  const picker=el('dialog'),choices=el('div'),pickerHeading=el('h3','Select statement');
  picker.className='cfh-global-dialog';
  pickerHeading.id='cfhEastWestStatementHeading';
@@ -372,7 +379,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   const byDate=new Map();
   for(const record of parseCashbackRows(rows)){
    if(record.id==='open')continue;
-   const key=statementDate(record.date);
+   const key=pickerDate(record.date);
    const existing=byDate.get(key);
    if(existing)existing.rows.push(...record.rows);
    else byDate.set(key,{...record,key,rows:[...record.rows]});
@@ -388,7 +395,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  }
  function refreshPicker(){
   cycle.disabled=!selectedStatement;
-  cycle.textContent=selectedStatement?'Statement · '+selectedStatement.key+' ▾':'No statements available';
+  cycle.textContent=selectedStatement?'Statement · '+statementDate(selectedStatement.date)+' ▾':'No statements available';
   choices.replaceChildren();
   for(const statement of statements){
    const selected=statement===selectedStatement;
