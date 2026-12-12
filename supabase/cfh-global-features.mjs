@@ -25,11 +25,44 @@ export function activityText(row){
  if(row.category==='Sync'&&['Offline','Online','Sync failed','Sync recovered'].includes(row.action))return row.action;
  return (Object.hasOwn(activityNames,row.category)?activityNames[row.category]:'Activity')+' '+action;
 }
+const historyTabs={cash_in_out:'Cash In/Out',life_log:'Life Log',twice_as_nyce:'TwiceAsNyce',printing:'Printing',money_flow:'Money Flow',konek2card:'Konek2Card',rental:'Rental'};
+const calendarFields={title:'Title',date:'Date',time:'Time',allDay:'All-day',deadline:'Deadline',repeat:'Repeat',repeatInterval:'Repeat interval',repeatUnit:'Repeat unit',repeatUntil:'Repeat until',notes:'Notes'};
+function activityDetails(row){
+ const before=row.before_data||{},after=row.after_data||{};
+ const details=[];
+ const compare=(key,label,format=String)=>{
+  const previous=before[key],next=after[key];
+  const display=value=>value===null||value===undefined||value===''?'—':format(value);
+  if(row.action==='Edited'&&previous!==next)details.push([label,display(previous)+' → '+display(next)]);
+  else{
+   const value=row.action==='Deleted'?previous:next??previous;
+   if(value!==null&&value!==undefined&&value!=='')details.push([label,display(value)]);
+  }
+ };
+ if(row.category==='Transactions'){
+  if(Object.hasOwn(historyTabs,row.label))details.push(['Money tab',historyTabs[row.label]]);
+  compare('category','Category');
+  compare('description','Description');
+  compare('amount','Amount',v=>typeof v==='number'?peso(v):String(v));
+ }
+ if(row.category==='Calendar')for(const [key,label] of Object.entries(calendarFields)){
+  if(row.action!=='Edited'||key==='title'||before[key]!==after[key])compare(key,label,v=>typeof v==='boolean'?(v?'Yes':'No'):String(v));
+ }
+ if(row.category==='Notes'){
+  const fields=after.note_id?after:before;
+  if(fields.note_id){
+   if(fields.locked)return [['Note','Locked note']];
+   const changes=[fields.title_changed&&'Title',fields.text_changed&&'Text',fields.checklist_changed&&'Checklist'].filter(Boolean);
+   return [['Note','Checking note title…'],...(row.action==='Edited'&&changes.length?[['Changed',changes.join(', ')]]:[])];
+  }
+ }
+ return details;
+}
 const activityStyles=`
 .cfh-global-dialog.cfh-activity-feed{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;box-sizing:border-box;border-radius:0;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,calc((100% - 540px)/2)) calc(16px + env(safe-area-inset-bottom,0px));color:#1B1844;background:var(--card,#fff);overscroll-behavior:contain}
-.cfh-activity-feed header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;min-height:48px}
-.cfh-activity-feed header h2{margin:0;text-align:center;font-size:20px}
-.cfh-activity-feed header button{width:44px;min-height:44px;margin:0;padding:0;background:transparent;border:0;font-size:28px}
+.cfh-activity-feed .cfh-activity-header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;min-height:48px}
+.cfh-activity-feed .cfh-activity-header h2{margin:0;text-align:center;font-size:20px}
+.cfh-activity-feed .cfh-activity-header button{width:44px;min-height:44px;margin:0;padding:0;background:transparent;border:0;font-size:28px}
 .cfh-activity-filters{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
 .cfh-activity-feed .cfh-activity-filters button{width:auto;flex:none;min-height:40px;padding:6px 12px;border-radius:20px;background:#fff;font-size:13px}
 .cfh-activity-feed .cfh-activity-filters button[aria-pressed="true"]{background:#00F8B9;border-color:#00F8B9}
@@ -38,6 +71,13 @@ const activityStyles=`
 .cfh-activity-feed h3{margin:18px 0 4px;font-size:16px}
 .cfh-activity-feed article{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:9px;align-items:center;min-height:48px;padding:7px 0;box-sizing:border-box;font-size:14px}
 .cfh-activity-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#dcfbf1;font-size:16px}
+.cfh-activity-feed details{border-bottom:1px solid #ddd}
+.cfh-activity-feed details>summary{display:grid;grid-template-columns:32px minmax(0,1fr) auto 12px;gap:9px;align-items:center;min-height:48px;padding:7px 0;box-sizing:border-box;font-size:14px;list-style:none;cursor:pointer}
+.cfh-activity-feed details>summary::-webkit-details-marker{display:none}
+.cfh-activity-feed details>summary::after{content:'›';text-align:center}
+.cfh-activity-feed details[open]>summary::after{transform:rotate(90deg)}
+.cfh-activity-feed dl{margin:0 0 10px 41px;font-size:13px;display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:6px 10px}
+.cfh-activity-feed dt{font-weight:600}.cfh-activity-feed dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .cfh-activity-feed time{color:#59556d;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 `;
 export function mountGlobalFeatures(client,owner,queue){if(document.getElementById('cfhActivityButton'))return;
@@ -50,7 +90,8 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   const d=el('dialog');
   d.className='cfh-global-dialog cfh-activity-feed';
   d.setAttribute('aria-labelledby','cfhActivityTitle');
-  const header=el('header');
+  const header=el('div');
+  header.className='cfh-activity-header';
   const back=button('‹',()=>d.close());
   back.setAttribute('aria-label','Back to Settings');
   const title=el('h2','Activity History');
@@ -64,6 +105,9 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   let selected='',before=null,token=0,lastDay='';
   const date=el('input');
   date.type='date';
+  date.id='cfhActivityDate';
+  const dateLabel=el('label','Filter by date');
+  dateLabel.htmlFor=date.id;
   date.setAttribute('aria-label','Filter by date');
   const status=el('p');
   status.setAttribute('role','status');
@@ -79,7 +123,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
    chip.setAttribute('aria-pressed',String(!value));
    filters.append(chip);
   }
-  d.append(header,filters,date,status,list,more);
+  d.append(header,filters,dateLabel,date,status,list,more);
   d.addEventListener('close',()=>{token++;d.remove();summary.focus();});
   document.body.append(d);
   d.showModal();
@@ -113,14 +157,32 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
      lastDay=day;
      list.append(el('h3',day===dayFormat.format(now)?'Today':day===dayFormat.format(now-86400000)?'Yesterday':headingFormat.format(time)));
     }
-    const article=el('article');
+    const disclosure=el('details');
+    const article=el('summary');
     const mark=el('span',activityIcon(row.category));
     mark.className='cfh-activity-icon';
     mark.setAttribute('aria-hidden','true');
     const timestamp=el('time',timeFormat.format(time));
     timestamp.dateTime=time.toISOString();
     article.append(mark,el('strong',activityText(row)),timestamp);
-    list.append(article);
+    const fields=activityDetails(row);
+    const detailList=el('dl');
+    let noteTitle=null;
+    for(const [label,value] of fields){
+     const dd=el('dd',value);
+     detailList.append(el('dt',label),dd);
+     if(row.category==='Notes'&&label==='Note'&&value==='Checking note title…')noteTitle=dd;
+    }
+    if(noteTitle)disclosure.addEventListener('toggle',async()=>{
+     if(!disclosure.open)return;
+     const noteId=row.after_data?.note_id||row.before_data?.note_id;
+     try{
+      const {data,error}=await client.rpc('cfh_history_note_title',{p_id:noteId});
+      noteTitle.textContent=error?'Note title unavailable':data||'Untitled, locked, or deleted note';
+     }catch{noteTitle.textContent='Note title unavailable';}
+    });
+    disclosure.append(article,fields.length?detailList:el('p','Details weren’t recorded.'));
+    list.append(disclosure);
    }
    before=data.at(-1)?.id??before;
   }
