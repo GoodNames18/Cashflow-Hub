@@ -398,6 +398,7 @@ function syncExDividendReminders(){
  const panel=$('cfhExDividendReminders'),control=$('cfhExDividendRemindersEnabled');
  if(!panel||!control||!window.CFH_NATIVE)return;
  panel.hidden=false;
+ $('cfhCryptoSettings').hidden=false;
  const enabled=localStorage.getItem(exDividendEnabledKey)==='true';
  control.checked=enabled;
  const symbols=new Set(watchlist);

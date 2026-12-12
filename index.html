@@ -3616,13 +3616,21 @@ body.cfh-cash-active .app-shell,body.cfh-cash-active #cfhHomeSyncStatus{display:
     <div class="cfh-settings-calendar">
       <div id="cfhMoreCalendarSync"></div>
       <div id="cfhMoreCalendarReminders"></div>
-      <div id="cfhExDividendReminders" class="cfh-push-panel" hidden>
-        <label><input type="checkbox" id="cfhExDividendRemindersEnabled"> <strong>Ex-dividend reminders</strong></label>
-        <p>Holdings and watchlist · Previous weekday at 9:00 AM PH time · Android notifications required</p>
-      </div>
       <div>
         <button type="button" class="cfh-schedule-past-toggle" onclick="cfhExportCardDueDates(this)" title="Export 12 months of upcoming unpaid card due dates">Export Card Due Dates (.ics)</button>
         <div id="cfhDueDateExportStatus" class="dashboard-message" role="status"></div>
+      </div>
+    </div>
+  </details>
+  <details id="cfhCryptoSettings" class="cfh-calendar-card cfh-settings-list" hidden>
+    <summary>
+      Crypto
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </summary>
+    <div class="cfh-settings-calendar">
+      <div id="cfhExDividendReminders" class="cfh-push-panel" hidden>
+        <label><input type="checkbox" id="cfhExDividendRemindersEnabled"> <strong>Ex-dividend reminders</strong></label>
+        <p>Holdings and watchlist · Previous weekday at 9:00 AM PH time · Android notifications required</p>
       </div>
     </div>
   </details>
