@@ -50,3 +50,5 @@
 - [ ] 55 — Extend readable collapsed Activity History labels beyond Money Flow expenses to the other Money transaction tabs. Use the saved description, category, or tab to identify each row without expanding it. Example: Xerox · ₱10 added, with Printing · Income underneath. Preserve the #54 Money Flow expense format, amount/action/time, expandable details, and non-Money rows. Apply to old and new rows where identifying data exists.
 
 - [ ] 56 — Move the EastWest Platinum Visa 8.88% Cashback Tracker’s Sync Google Sheets button to Settings → Money → EastWest 8.88% Tracker. Keep the Google Sheets connection status visible on the tracker and the sync control usable directly from Settings. Remove the duplicate button from the tracker and preserve its data, read-only fallback, and sync behavior. Separate from #30 live-sync verification.
+
+- [ ] 57 — Swipe between subtabs inside Money. Swipe left across the content to open the next subtab and swipe right to open the previous one, following the visible tab order. Keep the selected tab visible in the tab bar and preserve vertical scrolling and the existing edge-swipe Back gesture.
