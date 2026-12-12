@@ -271,7 +271,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  const shortDateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
  const shortDate=value=>{const parsed=new Date(value);return Number.isNaN(parsed.getTime())?value:shortDateFormat.format(parsed);};
  const compactPeso=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:0,maximumFractionDigits:2});
- summary.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);align-items:center;gap:8px;padding:8px;border:1px solid #d7d8df;border-radius:12px';
+ summary.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,.85fr);align-items:center;gap:8px;padding:8px;border:1px solid #d7d8df;border-radius:12px';
  cycle.setAttribute('aria-label','Statement cycle');
  cycle.style.cssText='width:100%;min-width:0;padding:8px 2px;font-size:13px;border:0;background:transparent';
  totals.style.display='contents';
@@ -286,10 +286,10 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  progress.max=1250;
  progress.value=s.capped;
  progress.setAttribute('aria-label','Cashback earned toward the statement cap');
- progress.style.cssText='width:100%;accent-color:#00F8B9';
- progressCell.style.cssText='font-size:clamp(11px,3.2vw,15px);white-space:nowrap;text-align:center';
+ progress.style.cssText='display:block;width:100%;min-width:0;height:8px;margin:0;accent-color:#00F8B9';
+ progressCell.style.cssText='display:grid;min-width:0;gap:5px;padding-inline:8px;border-inline:1px solid #d7d8df;font-size:clamp(11px,3.2vw,15px);text-align:center';
  progressCell.append(el('strong',compactPeso.format(s.capped)+' / ₱1,250'),progress);
- remainingCell.style.cssText='text-align:right;font-size:13px';
+ remainingCell.style.cssText='min-width:0;text-align:right;font-size:13px;overflow-wrap:anywhere';
  remainingCell.append(el('strong',compactPeso.format(s.remaining)),el('div','remaining'));
  totals.append(progressCell,remainingCell);const heading=el('h3','Recent activity');
  const transactions=[...selected.rows].reverse();
