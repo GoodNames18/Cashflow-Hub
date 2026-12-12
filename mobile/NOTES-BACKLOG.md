@@ -32,3 +32,5 @@
 - [x] 46 — Move confirmed dividend back to Upcoming, including past-date receipts; preserve logical identity and revision history, exclude from confirmed totals until reconfirmed. Implemented 3.9.4; user verified.
 
 - [x] 47 — Compact Upcoming dividend card footer: tighter spacing, visible tax note, navy PSE EDGE and mint Confirm Received side by side. User confirmed complete in 3.9.5.
+
+- [ ] 48 — Contain native date/time pickers in Add to Calendar, including iPhone Home Screen app. Implemented in 3.9.6; device verification pending.
