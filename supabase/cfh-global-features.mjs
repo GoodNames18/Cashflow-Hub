@@ -344,12 +344,27 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  add.style.pointerEvents='auto';
  actionBar.append(add);
  d.style.paddingBottom='72px';
- d.append(list,actionBar,form);save.disabled=true;
+ const editDialog=el('dialog');
+ editDialog.className='cfh-global-dialog';
+ const editHeading=el('h3','Edit transaction');
+ editHeading.id='cfhEastWestEditHeading';
+ editDialog.setAttribute('aria-labelledby',editHeading.id);
+ const editError=el('p');
+ editError.setAttribute('role','status');
+ editDialog.append(editHeading,editError,button('Cancel',()=>editDialog.close()));
+ d.append(list,actionBar,form,editDialog);save.disabled=true;
+ editDialog.addEventListener('close',()=>{
+  editing=null;
+  form.style.display='none';
+  d.insertBefore(form,editDialog);
+  actionBar.hidden=false;
+ });
  const openForm=()=>{
   actionBar.hidden=true;
   form.style.display='';
  };
  const closeForm=()=>{
+  if(editDialog.open)editDialog.close();
   form.style.display='none';
   actionBar.hidden=false;
  };
@@ -414,7 +429,9 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  amounts.append(cashback,spent);
  a.append(icon,info,amounts);
  if(showAll){const detail=el('small',r.status);detail.style.gridColumn='2 / -1';a.append(detail);}
- if(live)a.append(button('Edit',()=>{
+ if(live){
+ const editTransaction=()=>{
+  if(!live||editDialog.open)return;
   editing={row:r.row,expected:rows[r.row-1]};
   const parsed=new Date(pickerDate(r.date));
   date.value=Number.isNaN(parsed.getTime())?'':[
@@ -424,9 +441,17 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   description.value=r.description;
   valid.value=['Valid','Not valid'].includes(r.status)?r.status:'';
   save.textContent='Save changes';
-  openForm();
-  form.scrollIntoView({block:'nearest'});
- }));
+  editError.textContent='';
+  form.style.display='';
+  editDialog.insertBefore(form,editError);
+  editDialog.showModal();
+ };
+ const editButton=button('✎',editTransaction);
+ editButton.setAttribute('aria-label','Edit '+(r.description||'transaction')+' from '+shortDate(r.date));
+ editButton.style.cssText='width:32px;min-height:32px;padding:0;margin:0 0 0 4px;background:transparent;color:#007a5f;vertical-align:middle';
+ info.firstChild.append(editButton);
+ a.onclick=event=>{if(!event.target.closest('button'))editTransaction();};
+ }
  container.append(a);}}
  renderRows();
  }
@@ -469,7 +494,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   }
  }
  async function refresh(){if(sync.disabled)return;sync.disabled=true;syncStatus.textContent='Syncing…';try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:'read'}});if(error||!data?.rows)throw Error('Google Sheets authorization required or unavailable');live=true;setRows(data.rows);status.textContent='Synced with Google Sheets';}catch{live=false;const {data}=await client.from('cfh_cashback_snapshot').select('rows,updated_at').eq('owner_id',owner).maybeSingle();if(data)setRows(data.rows);status.textContent=data?'Read-only snapshot':'Google Sheets not connected';closeForm();}finally{save.disabled=add.disabled=!live;syncStatus.textContent=status.textContent;sync.disabled=false;}}
- form.onsubmit=async e=>{e.preventDefault();if(!live)return;save.disabled=true;try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,date:date.value,amount:Number(amount.value),description:description.value,status:valid.value}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){status.textContent=e.message;}finally{save.disabled=add.disabled=!live;}};refreshCashback=refresh;void refresh();}
+ form.onsubmit=async e=>{e.preventDefault();if(!live||save.disabled)return;save.disabled=true;editError.textContent='';try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,date:date.value,amount:Number(amount.value),description:description.value,status:valid.value}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){if(editDialog.open)editError.textContent=e.message;else status.textContent=e.message;}finally{save.disabled=add.disabled=!live;}};refreshCashback=refresh;void refresh();}
  function attachCashback(force=false){
   const page=document.getElementById('cfhCashPage'),panel=document.getElementById('moneyPanel-eastwest');
   if(!page||!panel||(!force&&(page.hidden||panel.hidden))||panel.querySelector('.cfh-cashback-inline'))return;
