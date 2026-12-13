@@ -22,10 +22,10 @@ Deno.serve(async req=>{
  if(busy)return reply({error:"Another sync is running"},409);busy=true;
  try{
   const body=await req.json();if(!["read","add","edit"].includes(body.action))return reply({error:"Unknown action"},400);
-  const access=await token();let rows=await read(access);
+  const access=await token();let rows=await read(access),savedRow:number|undefined;
   if(body.action==="edit"){
    const index=Number(body.row)-1,old=rows[index];
-   if(!Number.isInteger(index)||index<4||!old||!str(old[1])||!str(old[2])||JSON.stringify(old)!==JSON.stringify(body.expected)||/has left|^\d+\s+Transactions$/i.test(str(old[4])))return reply({error:"Row changed; refresh before editing"},409);
+   if(!Number.isInteger(index)||index<4||!old||!str(old[1])||(!str(old[2])&&!str(old[4]))||JSON.stringify(old)!==JSON.stringify(body.expected)||/has left|^\d+\s+Transactions$/i.test(str(old[4])))return reply({error:"Row changed; refresh before editing"},409);
    const changes=new Map<number,string|number>();
    const date=str(body.date),description=str(body.description),status=str(body.status),amountText=str(body.amount);
    const amount=amountText?Number(amountText):Number(str(old[2]).replaceAll(",",""));
@@ -50,33 +50,57 @@ Deno.serve(async req=>{
     const formula=await request(access,range("B"+(index+1)+":F"+(index+1))+"?valueRenderOption=FORMULA");
     const formulas=formula.values?.[0]||[];
     if([...changes.keys()].some(column=>str(formulas[column-1]).startsWith("=")))return reply({error:"A changed cell contains a formula; edit it in Google Sheets"},409);
-    if((amountText||status)&&!str(formulas[2]).startsWith("=")&&["Valid","Not valid"].includes(effectiveStatus))
-     changes.set(3,Math.round(amount*(effectiveStatus==="Valid"?.0888:.003)*100)/100);
-    const requests=[...changes].map(([column,value])=>({updateCells:{start:{sheetId,rowIndex:index,columnIndex:column},rows:[{values:cells([value])}],fields:"userEnteredValue"}}));
+    if(status&&/^=ROUND\(C\d+\*(8\.88|0\.3)%,2\)$/i.test(str(formulas[2]))) changes.set(3,Math.round(amount*(status==="Valid"?.0888:.003)*100)/100);
+    if((amountText||status)&&!str(formulas[2]).startsWith("=")&&["Valid","Not valid",""].includes(effectiveStatus))
+     changes.set(3,Math.round(amount*(effectiveStatus==="Not valid"?.003:.0888)*100)/100);
+    const requests=[...changes].map(([column,value])=>({updateCells:{start:{sheetId,rowIndex:index,columnIndex:column},rows:[{values:column===3&&str(formulas[2]).startsWith("=")?[{userEnteredValue:{formulaValue:"=ROUND(C"+(index+1)+"*"+(status==="Valid"?"8.88%":"0.3%")+",2)"}}]:cells([value])}],fields:"userEnteredValue"}}));
     await request(access,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
     rows=await read(access);
    }
   }
   if(body.action==="add"){
-   const date=str(body.date),description=str(body.description),amount=Number(body.amount),status=str(body.status);
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||!Number.isFinite(amount)||amount<=0||amount>1e7||!description||description.length>200||/has left|^\d+\s+Transactions$/i.test(description)||!["Valid","Not valid"].includes(status))return reply({error:"Invalid transaction"},400);
-   const cashback=Math.round(amount*(status==="Valid"?.0888:.003)*100)/100;
-   let index=rows.length;
-   if(body.action==="add"){
-    const lastSummary=rows.findLastIndex((r:unknown[])=>/^0\s+Transactions$/i.test(str(r[4])));
-    if(lastSummary>=0){const previous=rows.slice(0,lastSummary).findLastIndex((r:unknown[])=>/^\d+\s+Transactions$/i.test(str(r[4])));const empty=rows.findIndex((r:unknown[],i:number)=>i>previous&&i<lastSummary&&i>=4&&![0,1,2,4,5,6].some(j=>str(r[j])));if(empty>=0)index=empty;else return reply({error:"No free transaction row in the current statement cycle"},409);}
-   }
-   const values=[date,amount,cashback,description,status];
+   const date=str(body.date)||new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila"}).format(new Date());
+   const description=str(body.description),status=str(body.status),amount=str(body.amount)?Number(body.amount):null;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||
+      (amount===null?!description:!Number.isFinite(amount)||amount<=0||amount>1e7)||
+      description.length>200||/has left|^\d+\s+Transactions$/i.test(description)||!["","Valid","Not valid"].includes(status))
+    return reply({error:"Invalid transaction"},400);
    const requests:any[]=[];
-   if(body.action==="add"&&index===rows.length)requests.push({insertDimension:{range:{sheetId,dimension:"ROWS",startIndex:index,endIndex:index+1},inheritFromBefore:true}});
-   const current=await request(access,range("D"+(index+1))+"?valueRenderOption=FORMULA");
-   const formula=str(current.values?.[0]?.[0]).startsWith("=");
-   if(formula){requests.push({updateCells:{start:{sheetId,rowIndex:index,columnIndex:1},rows:[{values:cells(values.slice(0,2))}],fields:"userEnteredValue"}},{updateCells:{start:{sheetId,rowIndex:index,columnIndex:4},rows:[{values:cells(values.slice(3))}],fields:"userEnteredValue"}});}
-   else requests.push({updateCells:{start:{sheetId,rowIndex:index,columnIndex:1},rows:[{values:cells(values)}],fields:"userEnteredValue"}});
-   await request(access,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});rows=await read(access);
+   const write=(rowIndex:number,columnIndex:number,values:any[])=>requests.push({updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[{values}],fields:"userEnteredValue"}});
+   const formula=(formulaValue:string)=>({userEnteredValue:{formulaValue}});
+   // Only populated statement footers are authoritative. Ignore stale zero-count templates.
+   const cutoff=(r:unknown[])=>/^[1-9]\d*\s+Transactions?$/i.test(str(r[4]))?Date.parse(str(r[1])+" UTC"):NaN;
+   const footers=rows.map((r:unknown[],i:number)=>({i,time:cutoff(r)})).filter((f:any)=>Number.isFinite(f.time)).sort((a:any,b:any)=>a.time-b.time);
+   const target=footers.find((f:any)=>f.time>=Date.parse(date));
+   let index=rows.length;
+   if(target){
+    index=target.i-1;
+    if(index<5||!/^has left$/i.test(str(rows[index][4]))||!str(rows[index-1][1])||/Transactions?$/i.test(str(rows[index-1][4])))
+     return reply({error:"Check statement layout before adding"},409);
+    const source=(await request(access,range("B"+(index+1)+":E"+(index+2))+"?valueRenderOption=FORMULA")).values;
+    if(source?.[1]?.length!==4)throw Error("Missing statement totals");
+    const extend=(v:unknown)=>{
+     const text=str(v);
+     if(!/^=(?:14078\s*-\s*)?(?:SUM|COUNTA)\([BCD]\d+:[BCD]\d+\)/i.test(text)||!new RegExp(":[BCD]"+index+"\\)","i").test(text))throw Error("Unexpected statement formula");
+     return formula(text.replace(/(:[BCD])\d+\)/i,(_,prefix)=>prefix+(index+1)+")"));
+    };
+    requests.push({insertDimension:{range:{sheetId,dimension:"ROWS",startIndex:index,endIndex:index+1},inheritFromBefore:true}});
+    write(index+1,2,[extend(source[0][1])]);
+    write(index+2,2,source[1].slice(1,4).map(extend));
+   }else{
+    // Keep purchases beyond the last known cutoff visible as an open cycle.
+    requests.push({insertDimension:{range:{sheetId,dimension:"ROWS",startIndex:index,endIndex:index+1},inheritFromBefore:true}});
+   }
+   const serial=Date.parse(date)/86400000+25569;
+   write(index,1,[...cells([serial]),amount===null?{}:cells([amount])[0],formula("=ROUND(C"+(index+1)+"*"+(status==="Not valid"?"0.3%":"8.88%")+",2)"),...cells([description,status])]);
+   requests.push({repeatCell:{range:{sheetId,startRowIndex:index,endRowIndex:index+1,startColumnIndex:1,endColumnIndex:2},cell:{userEnteredFormat:{numberFormat:{type:"DATE",pattern:"mmmm d, yyyy"}}},fields:"userEnteredFormat.numberFormat"}});
+   await request(access,":batchUpdate",{method:"POST",body:JSON.stringify({requests})});
+   rows=await read(access);
+   savedRow=index+1;
+   if(!str(rows[index]?.[1])||str(rows[index]?.[4])!==description||Number(str(rows[index]?.[2]).replaceAll(",",""))!==(amount??0))throw Error("Save verification failed");
   }
   const saved=await db.from("cfh_cashback_snapshot").upsert({owner_id:owner,rows,updated_at:new Date().toISOString()});if(saved.error)throw Error("Snapshot save failed");
-  return reply({rows});
+  return reply({rows,savedRow});
  }catch(error){
   console.warn("[cfh-cashback]",error instanceof Error&&error.message==="Snapshot save failed"?"Snapshot save failed":"Google Sheets request failed");
   return reply({error:"Google Sheets connection unavailable. Authorize spreadsheet access or retry."},502);}finally{busy=false;}
