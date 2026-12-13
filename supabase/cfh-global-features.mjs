@@ -396,7 +396,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  }
  function refreshPicker(){
   cycle.disabled=!selectedStatement;
-  cycle.textContent=selectedStatement?shortDate(selectedStatement.key)+' ▾':'Statement ▾';
+  cycle.textContent=selectedStatement?selectedStatement.key.replace(/^([A-Za-z]{3})[A-Za-z]* (\d{1,2}), \d{4}$/, '$1 $2')+' ▾':'Statement ▾';
   choices.replaceChildren();
   for(const statement of statements){
    const selected=statement===selectedStatement;
