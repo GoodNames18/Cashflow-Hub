@@ -365,13 +365,13 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  remainingCell.append(el('strong',compactPeso.format(s.remaining)),el('div','remaining'));
  totals.append(progressCell,remainingCell);
  list.append(el('h3','Recent activity'));
- const groups=statements.length?statements:[selected];
- for(const [index,statement] of groups.entries()){
+ const groups=[selected,...statements.filter(statement=>statement!==selected)];
+ for(const statement of groups){
   const card=el('details'),header=el('summary'),body=el('div');
   card.open=statement===selected;
   card.style.cssText='border:1px solid #d7d8df;border-radius:12px;margin-bottom:8px;overflow:hidden';
   header.style.cssText='padding:12px;background:#eefaf6;color:#1b1844;font-weight:700;cursor:pointer';
-  header.textContent=(statement.key||statement.date)+(index===0&&statements.length?' · Current':'')+' · '+statement.rows.length+' transactions';
+  header.textContent=(statement.key||statement.date)+(statement===statements[0]?' · Current':'')+' · '+statement.rows.length+' transactions';
   body.style.padding='0 12px';
   card.append(header,body);
   list.append(card);
@@ -460,7 +460,8 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
     picker.close();
     refreshPicker();
     render();
-    cycle.focus();
+    cycle.focus({preventScroll:true});
+    list.scrollIntoView({block:'start'});
    });
    option.setAttribute('aria-pressed',String(selected));
    option.style.cssText='width:100%;text-align:left;margin-bottom:6px;color:#1b1844;background:'+(selected?'#c8faed':'#f1f0f6');
