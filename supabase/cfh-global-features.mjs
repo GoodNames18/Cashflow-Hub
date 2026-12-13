@@ -278,7 +278,12 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  let failed=false;queue?.onChange(()=>{const next=!!queue.error;if(next!==failed){failed=next;void client.rpc('cfh_log_sync_event',{p_action:next?'Sync failed':'Sync recovered'});}});window.addEventListener('online',()=>void client.rpc('cfh_log_sync_event',{p_action:'Online'}));
  const moneySettings=el('details');
  moneySettings.className='cfh-calendar-card cfh-settings-list';
- const cashbackSettings=el('details');
+ const cashbackSettings=el('div');
+ cashbackSettings.style.padding='0 14px 12px';
+ const cashbackRow=el('div');
+ cashbackRow.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px';
+ const cashbackLabel=el('strong','EastWest 8.88% Tracker');
+ cashbackLabel.style.fontSize='clamp(11px,3.5vw,15px)';
  const syncStatus=el('p');
  syncStatus.setAttribute('role','status');
  let refreshCashback;
@@ -286,7 +291,10 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   if(refreshCashback)void refreshCashback();
   else if(!attachCashback(true))syncStatus.textContent='Cashback tracker is unavailable.';
  });
- cashbackSettings.append(el('summary','EastWest 8.88% Tracker'),sync,syncStatus);
+ sync.style.cssText='flex:0 0 auto;width:auto;min-height:40px;margin:0;padding:6px 10px;white-space:nowrap;font-size:clamp(11px,3.4vw,14px)';
+ syncStatus.style.cssText='margin:6px 0 0;font-size:13px';
+ cashbackRow.append(cashbackLabel,sync);
+ cashbackSettings.append(cashbackRow,syncStatus);
  moneySettings.append(el('summary','Money'),cashbackSettings);
  settings?.append(moneySettings);
  function mountCashback(d){d.className='cfh-cashback-inline';d.append(el('h2','8.88% Cashback Tracker'));const status=el('p','Loading…'),totals=el('div'),list=el('div');let rows=[],live=false,editing=null,statements=[],selectedStatement=null;const summary=el('div');
