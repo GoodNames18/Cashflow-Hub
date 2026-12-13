@@ -329,15 +329,15 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  summary.style.cssText='display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.75fr) minmax(0,1fr);align-items:center;gap:6px;padding:10px 8px;touch-action:pan-y;user-select:none;border:1px solid #d7d8df;border-radius:12px';
  totals.style.display='contents';
  summary.append(cycle,totals);
- d.append(status,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');valid.required=true;date.type='date';date.required=true;date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.required=true;amount.placeholder='Amount';description.placeholder='Merchant / description';description.required=true;for(const val of ['Valid','Not valid'])valid.append(el('option',val));const eligibilityPlaceholder=el('option','Choose eligibility');eligibilityPlaceholder.value='';eligibilityPlaceholder.disabled=true;valid.append(eligibilityPlaceholder);const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
+ d.append(status,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');date.type='date';date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.placeholder='Amount';description.placeholder='Merchant / description';for(const val of ['Valid','Not valid'])valid.append(el('option',val));const eligibilityPlaceholder=el('option','Choose eligibility');eligibilityPlaceholder.value='';valid.append(eligibilityPlaceholder);const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
  const add=button('+ Add transaction',()=>{
   editing=null;
-  for(const input of [date,amount,description,valid])input.required=true;
+  if(!live||saving||editDialog.open)return;
   form.reset();
   date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
   save.textContent='Add transaction';
-  openForm();
-  description.focus();
+  openForm('Add transaction');
+  amount.focus();
  });
  add.disabled=true;
  form.style.display='none';
@@ -354,17 +354,21 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  editDialog.setAttribute('aria-labelledby',editHeading.id);
  const editError=el('p');
  editError.setAttribute('role','status');
- editDialog.append(editHeading,editError,button('Cancel',()=>editDialog.close()));
- d.append(list,actionBar,form,editDialog);save.disabled=true;
+ editDialog.append(editHeading,form,editError,button('Cancel',()=>{if(!saving)editDialog.close();}));
+ editDialog.oncancel=e=>{if(saving)e.preventDefault();};
+ d.append(list,actionBar,editDialog);save.disabled=true;
  editDialog.addEventListener('close',()=>{
   editing=null;
   form.style.display='none';
-  d.insertBefore(form,editDialog);
+
   actionBar.hidden=false;
  });
- const openForm=()=>{
+ const openForm=title=>{
+  editHeading.textContent=title;
+  editError.textContent='';
   actionBar.hidden=true;
   form.style.display='';
+  editDialog.showModal();
  };
  const closeForm=()=>{
   if(editDialog.open)editDialog.close();
@@ -423,7 +427,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  icon.style.cssText='display:grid;place-items:center;height:32px;border-radius:8px;background:#efeff2;color:#1b1844';
  dateLabel.style.display='block';
  info.append(el('strong',r.description||'Transaction'),dateLabel);
- const amounts=el('div'),cashback=el('strong',(r.cashback>0?'+':'')+peso(r.cashback)),spent=el('strong',peso(r.amount));
+ const amounts=el('div'),cashback=el('strong',(r.cashback>0?'+':'')+peso(r.cashback)),spent=el('strong',r.amount===null?'—':peso(r.amount));
  amounts.style.cssText='display:grid;text-align:right;white-space:nowrap;color:#1b1844';
  cashback.style.cssText='color:#087a50;border-bottom:1px solid #d7d8df;padding-bottom:3px';
  spent.style.paddingTop='3px';
@@ -440,16 +444,13 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   date.value=Number.isNaN(parsed.getTime())?'':[
    parsed.getFullYear(),String(parsed.getMonth()+1).padStart(2,'0'),String(parsed.getDate()).padStart(2,'0')
   ].join('-');
-  amount.value=r.amount;
+  amount.value=r.amount??'';
   description.value=r.description;
   valid.value=['Valid','Not valid'].includes(r.status)?r.status:'';
   for(const input of [date,amount,description,valid])input.required=false;
   editing.initial={date:date.value,amount:amount.value,description:description.value,status:valid.value};
   save.textContent='Save changes';
-  editError.textContent='';
-  form.style.display='';
-  editDialog.insertBefore(form,editError);
-  editDialog.showModal();
+  openForm('Edit transaction');
  };
  const editButton=button((r.description||'Transaction')+' ✎',editTransaction);
  editButton.setAttribute('aria-label','Edit '+(r.description||'transaction')+' from '+shortDate(r.date));
@@ -459,22 +460,23 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  container.append(a);}}
  renderRows();
  }
- function setRows(v,latest=false){
+ function setRows(v,latest=false,savedRow){
   const previous=latest?undefined:selectedStatement?.key;
   rows=v;
   const byDate=new Map();
   for(const record of parseCashbackRows(rows)){
-   if(record.id==='open')continue;
+   
    const key=pickerDate(record.date);
    const existing=byDate.get(key);
    if(existing)existing.rows.push(...record.rows);
    else byDate.set(key,{...record,key,rows:[...record.rows]});
   }
   statements=[...byDate.values()].reverse().sort((a,b)=>{
+   if(a.id==='open'||b.id==='open')return a.id==='open'?-1:1;
    if(!/\b\d{4}\b/.test(a.key)||!/\b\d{4}\b/.test(b.key))return 0;
    return (Date.parse(b.key)-Date.parse(a.key))||0;
   });
-  selectedStatement=statements.find(statement=>statement.key===previous)??statements[0];
+  selectedStatement=(savedRow&&statements.find(statement=>statement.rows.some(r=>r.row===savedRow)))||statements.find(statement=>statement.key===previous)||statements[0];
   refreshPicker();
   render();
  }
@@ -558,7 +560,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
    sync.disabled=false;
   }
  }
- form.onsubmit=async e=>{e.preventDefault();if(!live||save.disabled)return;saving=true;save.disabled=true;editError.textContent='';try{const fields={date:date.value,amount:amount.value,description:description.value,status:valid.value};const changes=editing?Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()&&value!==editing.initial[key])):fields;const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,...changes}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);cacheRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){if(editDialog.open)editError.textContent=e.message;else status.textContent=e.message;}finally{saving=false;save.disabled=add.disabled=!live;}};
+ form.onsubmit=async e=>{e.preventDefault();if(!live||save.disabled)return;saving=true;save.disabled=true;editError.textContent='';try{const fields={date:date.value,amount:amount.value,description:description.value,status:valid.value};if(!editing&&!amount.value&&!description.value.trim())throw Error('Enter an amount or description.');const changes=editing?Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()&&value!==editing.initial[key])):fields;const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,...changes}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows,false,data.savedRow);cacheRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();summary.scrollIntoView({block:'start'});status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){if(editDialog.open)editError.textContent=e.message;else status.textContent=e.message;}finally{saving=false;save.disabled=add.disabled=!live;}};
  refreshCashback=refresh;
  try{
   const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
