@@ -313,13 +313,14 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  picker.append(pickerHeading,choices,button('Close',()=>picker.close()));
  const cycle=button('Statement ▾',()=>picker.showModal());
  cycle.setAttribute('aria-haspopup','dialog');
- cycle.style.cssText='width:100%;background:#1b1844;color:#fff;text-align:left;white-space:normal;margin-bottom:8px';
+ cycle.style.cssText='width:100%;min-width:0;padding:8px 2px;font-size:13px;border:0;background:transparent;color:#1b1844;white-space:normal';
+ cycle.setAttribute('aria-label','Select statement');
  cycle.disabled=true;
  const compactPeso=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:0,maximumFractionDigits:2});
- summary.style.cssText='display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:center;gap:8px;padding:8px;border:1px solid #d7d8df;border-radius:12px';
+ summary.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,.85fr);align-items:center;gap:8px;padding:8px;border:1px solid #d7d8df;border-radius:12px';
  totals.style.display='contents';
- summary.append(totals);
- d.append(status,cycle,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');date.type='date';date.required=true;date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.required=true;amount.placeholder='Amount';description.placeholder='Merchant / description';description.required=true;for(const val of ['Valid','Not valid'])valid.append(el('option',val));const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
+ summary.append(cycle,totals);
+ d.append(status,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');date.type='date';date.required=true;date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.required=true;amount.placeholder='Amount';description.placeholder='Merchant / description';description.required=true;for(const val of ['Valid','Not valid'])valid.append(el('option',val));const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
  const add=button('+ Add transaction',()=>{openForm();description.focus();});
  add.disabled=true;
  form.style.display='none';
@@ -395,7 +396,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  }
  function refreshPicker(){
   cycle.disabled=!selectedStatement;
-  cycle.textContent=selectedStatement?'Statement · '+statementDate(selectedStatement.date)+' ▾':'No statements available';
+  cycle.textContent=selectedStatement?shortDate(selectedStatement.key)+' ▾':'Statement ▾';
   choices.replaceChildren();
   for(const statement of statements){
    const selected=statement===selectedStatement;
