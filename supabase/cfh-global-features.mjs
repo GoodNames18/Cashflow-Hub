@@ -360,10 +360,11 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   body.style.padding='0 12px';
   card.append(header,body);
   list.append(card);
-  renderStatementTransactions(statement,body,index===0);
+  renderStatementTransactions(statement,body);
  }
  }
- function renderStatementTransactions(statement,container,showAll){
+ function renderStatementTransactions(statement,container){
+ let showAll=true;
  function renderRows(){
  container.replaceChildren();
  const heading=el('h4','Transactions');
