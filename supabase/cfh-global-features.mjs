@@ -289,9 +289,8 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  cashbackSettings.append(el('summary','EastWest 8.88% Tracker'),sync,syncStatus);
  moneySettings.append(el('summary','Money'),cashbackSettings);
  settings?.append(moneySettings);
- function mountCashback(d){d.className='cfh-cashback-inline';d.append(el('h2','8.88% Cashback Tracker'));const status=el('p','Loading…'),totals=el('div'),list=el('div');let rows=[],live=false,editing=null,showAll=false,statements=[],selectedStatement=null;const summary=el('div');
- const shortDateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
- const shortDate=value=>{const parsed=new Date(value);return Number.isNaN(parsed.getTime())?value:shortDateFormat.format(parsed);};
+ function mountCashback(d){d.className='cfh-cashback-inline';d.append(el('h2','8.88% Cashback Tracker'));const status=el('p','Loading…'),totals=el('div'),list=el('div');let rows=[],live=false,editing=null,statements=[],selectedStatement=null;const summary=el('div');
+ const shortDate=value=>pickerDate(value).replace(/^([A-Za-z]{3})[A-Za-z]* (\d{1,2}), \d{4}$/, '$1 $2');
  const statementFormat=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'Asia/Manila'});
  const statementDate=value=>{
   // Require an explicit year so older imports never acquire a guessed year.
@@ -349,23 +348,42 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  progressCell.append(el('strong',compactPeso.format(s.capped)+' / ₱1,250'),progress);
  remainingCell.style.cssText='min-width:0;text-align:right;font-size:13px;overflow-wrap:anywhere';
  remainingCell.append(el('strong',compactPeso.format(s.remaining)),el('div','remaining'));
- totals.append(progressCell,remainingCell);const heading=el('h3','Recent activity');
- const transactions=[...selected.rows].reverse();
+ totals.append(progressCell,remainingCell);
+ list.append(el('h3','Recent activity'));
+ const groups=statements.length?statements:[selected];
+ for(const [index,statement] of groups.entries()){
+  const card=el('details'),header=el('summary'),body=el('div');
+  card.open=statement===selected;
+  card.style.cssText='border:1px solid #d7d8df;border-radius:12px;margin-bottom:8px;overflow:hidden';
+  header.style.cssText='padding:12px;background:#eefaf6;color:#1b1844;font-weight:700;cursor:pointer';
+  header.textContent=(statement.key||statement.date)+(index===0&&statements.length?' · Current':'')+' · '+statement.rows.length+' transactions';
+  body.style.padding='0 12px';
+  card.append(header,body);
+  list.append(card);
+  renderStatementTransactions(statement,body);
+ }
+ }
+ function renderStatementTransactions(statement,container){
+ let showAll=false;
+ function renderRows(){
+ container.replaceChildren();
+ const heading=el('h4','Transactions');
+ const transactions=[...statement.rows].reverse();
  const activityHeader=el('div');
  activityHeader.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px';
  activityHeader.append(heading);
- list.append(activityHeader);
+ container.append(activityHeader);
  if(transactions.length>3){
   const toggle=button(showAll?'Show less':'See all',()=>{
    showAll=!showAll;
-   render();
-   list.querySelector('button')?.focus();
+   renderRows();
+   container.querySelector('button')?.focus();
   });
   toggle.setAttribute('aria-expanded',String(showAll));
   toggle.style.cssText='width:auto;background:transparent;color:#007a5f;padding:8px 0;border:0;margin:0';
   activityHeader.append(toggle);
  }
- if(!transactions.length)list.append(el('p','No transactions in this statement.'));
+ if(!transactions.length)container.append(el('p','No transactions in this statement.'));
  for(const r of showAll?transactions:transactions.slice(0,3)){const a=el('article');const icon=el('span','▤'),info=el('div'),dateLabel=el('small',shortDate(r.date));
  a.style.cssText='display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0';
  icon.setAttribute('aria-hidden','true');
@@ -373,7 +391,9 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  dateLabel.style.display='block';
  info.append(el('strong',r.description||'Transaction'),dateLabel);
  a.append(icon,info,el('strong',compactPeso.format(r.amount)));
- if(showAll){const detail=el('small',peso(r.cashback)+' cashback · '+r.status);detail.style.gridColumn='2 / -1';a.append(detail);}if(live&&['Valid','Not valid'].includes(r.status))a.append(button('Edit',()=>{editing=r.row;date.value=/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date:new Date(r.date).toISOString().slice(0,10);amount.value=r.amount;description.value=r.description;valid.value=r.status;save.textContent='Save changes';openForm();form.scrollIntoView({block:'nearest'});}));list.append(a);}}
+ if(showAll){const detail=el('small',peso(r.cashback)+' cashback · '+r.status);detail.style.gridColumn='2 / -1';a.append(detail);}if(live&&['Valid','Not valid'].includes(r.status))a.append(button('Edit',()=>{editing=r.row;date.value=/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date:new Date(r.date).toISOString().slice(0,10);amount.value=r.amount;description.value=r.description;valid.value=r.status;save.textContent='Save changes';openForm();form.scrollIntoView({block:'nearest'});}));container.append(a);}}
+ renderRows();
+ }
  function setRows(v){
   const previous=selectedStatement?.key;
   rows=v;
@@ -390,7 +410,6 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
    return (Date.parse(b.key)-Date.parse(a.key))||0;
   });
   selectedStatement=statements.find(statement=>statement.key===previous)??statements[0];
-  if(selectedStatement?.key!==previous)showAll=false;
   refreshPicker();
   render();
  }
@@ -402,7 +421,6 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
    const selected=statement===selectedStatement;
    const option=button(statement.key+(selected?' ✓':''),()=>{
     selectedStatement=statement;
-    showAll=false;
     picker.close();
     refreshPicker();
     render();
