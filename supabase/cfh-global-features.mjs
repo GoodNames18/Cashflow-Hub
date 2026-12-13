@@ -298,6 +298,8 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  moneySettings.append(el('summary','Money'),cashbackSettings);
  settings?.append(moneySettings);
  function mountCashback(d){d.className='cfh-cashback-inline';d.append(el('h2','8.88% Cashback Tracker'));const status=el('p','Loading…'),totals=el('div'),list=el('div');let rows=[],live=false,editing=null,statements=[],selectedStatement=null;const summary=el('div');
+ const cacheKey='cfh:cashback:v1:'+owner;
+ let saving=false;
  const shortDate=value=>pickerDate(value).replace(/^([A-Za-z]{3})[A-Za-z]* (\d{1,2}), \d{4}$/, '$1 $2');
  const statementFormat=new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'Asia/Manila'});
  const statementDate=value=>{
@@ -320,11 +322,11 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  picker.append(pickerHeading,choices,button('Close',()=>picker.close()));
  const cycle=button('Statement ▾',()=>picker.showModal());
  cycle.setAttribute('aria-haspopup','dialog');
- cycle.style.cssText='width:100%;min-width:0;padding:8px 2px;font-size:13px;border:0;background:transparent;color:#1b1844;white-space:normal';
+ cycle.style.cssText='width:100%;min-width:0;padding:8px 2px;font-size:14px;font-weight:750;border:0;background:transparent;color:#1b1844;white-space:normal';
  cycle.setAttribute('aria-label','Select statement');
  cycle.disabled=true;
  const compactPeso=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',minimumFractionDigits:0,maximumFractionDigits:2});
- summary.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,.85fr);align-items:center;gap:8px;padding:8px;border:1px solid #d7d8df;border-radius:12px';
+ summary.style.cssText='display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.75fr) minmax(0,1fr);align-items:center;gap:6px;padding:10px 8px;touch-action:pan-y;user-select:none;border:1px solid #d7d8df;border-radius:12px';
  totals.style.display='contents';
  summary.append(cycle,totals);
  d.append(status,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');valid.required=true;date.type='date';date.required=true;date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.required=true;amount.placeholder='Amount';description.placeholder='Merchant / description';description.required=true;for(const val of ['Valid','Not valid'])valid.append(el('option',val));const eligibilityPlaceholder=el('option','Choose eligibility');eligibilityPlaceholder.value='';eligibilityPlaceholder.disabled=true;valid.append(eligibilityPlaceholder);const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
@@ -374,10 +376,10 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  progress.max=1250;
  progress.value=s.capped;
  progress.setAttribute('aria-label','Cashback earned toward the statement cap');
- progress.style.cssText='display:block;width:100%;min-width:0;height:8px;margin:0;accent-color:#00F8B9';
- progressCell.style.cssText='display:grid;min-width:0;gap:5px;padding-inline:8px;border-inline:1px solid #d7d8df;font-size:clamp(11px,3.2vw,15px);text-align:center';
+ progress.style.cssText='display:block;width:100%;min-width:0;height:10px;margin:0;accent-color:#00F8B9';
+ progressCell.style.cssText='display:grid;min-width:0;gap:5px;padding-inline:8px;border-inline:1px solid #d7d8df;font-size:clamp(13px,3.8vw,17px);font-weight:750;text-align:center';
  progressCell.append(el('strong',compactPeso.format(s.capped)+' / ₱1,250'),progress);
- remainingCell.style.cssText='min-width:0;text-align:right;font-size:13px;overflow-wrap:anywhere';
+ remainingCell.style.cssText='min-width:0;text-align:right;font-size:clamp(13px,3.6vw,16px);overflow-wrap:anywhere';
  remainingCell.append(el('strong',compactPeso.format(s.remaining)),el('div','remaining'));
  totals.append(progressCell,remainingCell);
  list.append(el('h3','Recent activity'));
@@ -432,7 +434,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  if(showAll){const detail=el('small',r.status);detail.style.gridColumn='2 / -1';a.append(detail);}
  if(live){
  const editTransaction=()=>{
-  if(!live||editDialog.open)return;
+  if(!live||sync.disabled||saving||editDialog.open)return;
   editing={row:r.row,expected:rows[r.row-1]};
   const parsed=new Date(pickerDate(r.date));
   date.value=Number.isNaN(parsed.getTime())?'':[
@@ -457,8 +459,8 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  container.append(a);}}
  renderRows();
  }
- function setRows(v){
-  const previous=selectedStatement?.key;
+ function setRows(v,latest=false){
+  const previous=latest?undefined:selectedStatement?.key;
   rows=v;
   const byDate=new Map();
   for(const record of parseCashbackRows(rows)){
@@ -495,8 +497,75 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
    choices.append(option);
   }
  }
- async function refresh(){if(sync.disabled)return;sync.disabled=true;syncStatus.textContent='Syncing…';try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:'read'}});if(error||!data?.rows)throw Error('Google Sheets authorization required or unavailable');live=true;setRows(data.rows);status.textContent='Synced with Google Sheets';}catch{live=false;const {data}=await client.from('cfh_cashback_snapshot').select('rows,updated_at').eq('owner_id',owner).maybeSingle();if(data)setRows(data.rows);status.textContent=data?'Read-only snapshot':'Google Sheets not connected';closeForm();}finally{save.disabled=add.disabled=!live;syncStatus.textContent=status.textContent;sync.disabled=false;}}
- form.onsubmit=async e=>{e.preventDefault();if(!live||save.disabled)return;save.disabled=true;editError.textContent='';try{const fields={date:date.value,amount:amount.value,description:description.value,status:valid.value};const changes=editing?Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()&&value!==editing.initial[key])):fields;const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,...changes}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){if(editDialog.open)editError.textContent=e.message;else status.textContent=e.message;}finally{save.disabled=add.disabled=!live;}};refreshCashback=refresh;void refresh();}
+ function cacheRows(value){
+  try{localStorage.setItem(cacheKey,JSON.stringify(value));}catch{}
+ }
+ let holdTimer,holdPoint,suppressClick=false;
+ const cancelHold=()=>{clearTimeout(holdTimer);holdPoint=null;};
+ summary.addEventListener('pointerdown',event=>{
+  cancelHold();
+  if(!event.isPrimary||event.button!==0)return;
+  suppressClick=false;
+  holdPoint=[event.clientX,event.clientY];
+  holdTimer=setTimeout(()=>{
+   holdPoint=null;
+   suppressClick=true;
+   void refresh(true);
+  },550);
+ });
+ summary.addEventListener('pointermove',event=>{
+  if(holdPoint&&Math.hypot(event.clientX-holdPoint[0],event.clientY-holdPoint[1])>10)cancelHold();
+ });
+ for(const event of ['pointerup','pointercancel','pointerleave'])summary.addEventListener(event,cancelHold);
+ summary.addEventListener('click',event=>{
+  if(event.detail&&suppressClick){
+   suppressClick=false;
+   event.preventDefault();
+   event.stopImmediatePropagation();
+  }
+ },true);
+ summary.addEventListener('contextmenu',event=>event.preventDefault());
+
+ async function refresh(latest=false){
+  if(sync.disabled||saving){
+   if(latest)setRows(rows,true);
+   return;
+  }
+  sync.disabled=true;
+  save.disabled=add.disabled=true;
+  status.textContent=rows.length?'Refreshing…':'Loading…';
+  syncStatus.textContent='Syncing…';
+  try{
+   const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:'read'}});
+   if(error||!Array.isArray(data?.rows))throw Error('Google Sheets unavailable');
+   live=true;
+   setRows(data.rows,latest);
+   cacheRows(data.rows);
+   status.textContent='Synced with Google Sheets';
+  }catch{
+   live=false;
+   let snapshot;
+   try{
+    const {data}=await client.from('cfh_cashback_snapshot').select('rows').eq('owner_id',owner).maybeSingle();
+    snapshot=Array.isArray(data?.rows)?data.rows:undefined;
+   }catch{}
+   setRows(snapshot??rows,latest);
+   status.textContent=(snapshot||rows.length)?'Saved data · Read-only':'Google Sheets not connected';
+   closeForm();
+  }finally{
+   save.disabled=add.disabled=!live;
+   syncStatus.textContent=status.textContent;
+   sync.disabled=false;
+  }
+ }
+ form.onsubmit=async e=>{e.preventDefault();if(!live||save.disabled)return;saving=true;save.disabled=true;editError.textContent='';try{const fields={date:date.value,amount:amount.value,description:description.value,status:valid.value};const changes=editing?Object.fromEntries(Object.entries(fields).filter(([key,value])=>value.trim()&&value!==editing.initial[key])):fields;const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,...changes}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);cacheRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){if(editDialog.open)editError.textContent=e.message;else status.textContent=e.message;}finally{saving=false;save.disabled=add.disabled=!live;}};
+ refreshCashback=refresh;
+ try{
+  const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+  if(Array.isArray(cached))setRows(cached);
+ }catch{}
+ void refresh();
+ }
  function attachCashback(force=false){
   const page=document.getElementById('cfhCashPage'),panel=document.getElementById('moneyPanel-eastwest');
   if(!page||!panel||(!force&&(page.hidden||panel.hidden))||panel.querySelector('.cfh-cashback-inline'))return;
