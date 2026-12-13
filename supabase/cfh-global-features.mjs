@@ -319,8 +319,15 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  summary.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,.85fr);align-items:center;gap:8px;padding:8px;border:1px solid #d7d8df;border-radius:12px';
  totals.style.display='contents';
  summary.append(cycle,totals);
- d.append(status,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');date.type='date';date.required=true;date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.required=true;amount.placeholder='Amount';description.placeholder='Merchant / description';description.required=true;for(const val of ['Valid','Not valid'])valid.append(el('option',val));const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
- const add=button('+ Add transaction',()=>{openForm();description.focus();});
+ d.append(status,summary,picker);const form=el('form');const date=el('input'),amount=el('input'),description=el('input'),valid=el('select');valid.required=true;date.type='date';date.required=true;date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());amount.type='number';amount.step='.01';amount.required=true;amount.placeholder='Amount';description.placeholder='Merchant / description';description.required=true;for(const val of ['Valid','Not valid'])valid.append(el('option',val));const eligibilityPlaceholder=el('option','Choose eligibility');eligibilityPlaceholder.value='';eligibilityPlaceholder.disabled=true;valid.append(eligibilityPlaceholder);const save=el('button','Add transaction');save.type='submit';form.append(date,amount,description,valid,save);
+ const add=button('+ Add transaction',()=>{
+  editing=null;
+  form.reset();
+  date.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
+  save.textContent='Add transaction';
+  openForm();
+  description.focus();
+ });
  add.disabled=true;
  form.style.display='none';
  const actionBar=el('div');
@@ -390,8 +397,29 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
  icon.style.cssText='display:grid;place-items:center;height:32px;border-radius:8px;background:#efeff2;color:#1b1844';
  dateLabel.style.display='block';
  info.append(el('strong',r.description||'Transaction'),dateLabel);
- a.append(icon,info,el('strong',compactPeso.format(r.amount)));
- if(showAll){const detail=el('small',peso(r.cashback)+' cashback · '+r.status);detail.style.gridColumn='2 / -1';a.append(detail);}if(live&&['Valid','Not valid'].includes(r.status))a.append(button('Edit',()=>{editing=r.row;date.value=/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date:new Date(r.date).toISOString().slice(0,10);amount.value=r.amount;description.value=r.description;valid.value=r.status;save.textContent='Save changes';openForm();form.scrollIntoView({block:'nearest'});}));container.append(a);}}
+ const amounts=el('div'),cashback=el('strong',(r.cashback>0?'+':'')+peso(r.cashback)),spent=el('strong',peso(r.amount));
+ amounts.style.cssText='display:grid;text-align:right;white-space:nowrap;color:#1b1844';
+ cashback.style.cssText='color:#087a50;border-bottom:1px solid #d7d8df;padding-bottom:3px';
+ spent.style.paddingTop='3px';
+ cashback.setAttribute('aria-label',cashback.textContent+' cashback');
+ spent.setAttribute('aria-label',spent.textContent+' transaction amount');
+ amounts.append(cashback,spent);
+ a.append(icon,info,amounts);
+ if(showAll){const detail=el('small',r.status);detail.style.gridColumn='2 / -1';a.append(detail);}
+ if(live)a.append(button('Edit',()=>{
+  editing={row:r.row,expected:rows[r.row-1]};
+  const parsed=new Date(pickerDate(r.date));
+  date.value=Number.isNaN(parsed.getTime())?'':[
+   parsed.getFullYear(),String(parsed.getMonth()+1).padStart(2,'0'),String(parsed.getDate()).padStart(2,'0')
+  ].join('-');
+  amount.value=r.amount;
+  description.value=r.description;
+  valid.value=['Valid','Not valid'].includes(r.status)?r.status:'';
+  save.textContent='Save changes';
+  openForm();
+  form.scrollIntoView({block:'nearest'});
+ }));
+ container.append(a);}}
  renderRows();
  }
  function setRows(v){
@@ -432,7 +460,7 @@ export function mountGlobalFeatures(client,owner,queue){if(document.getElementBy
   }
  }
  async function refresh(){if(sync.disabled)return;sync.disabled=true;syncStatus.textContent='Syncing…';try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:'read'}});if(error||!data?.rows)throw Error('Google Sheets authorization required or unavailable');live=true;setRows(data.rows);status.textContent='Synced with Google Sheets';}catch{live=false;const {data}=await client.from('cfh_cashback_snapshot').select('rows,updated_at').eq('owner_id',owner).maybeSingle();if(data)setRows(data.rows);status.textContent=data?'Read-only snapshot':'Google Sheets not connected';closeForm();}finally{save.disabled=add.disabled=!live;syncStatus.textContent=status.textContent;sync.disabled=false;}}
- form.onsubmit=async e=>{e.preventDefault();if(!live)return;save.disabled=true;try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing,expected:editing?rows[editing-1]:null,date:date.value,amount:Number(amount.value),description:description.value,status:valid.value}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){status.textContent=e.message;live=false;}finally{save.disabled=add.disabled=!live;}};refreshCashback=refresh;void refresh();}
+ form.onsubmit=async e=>{e.preventDefault();if(!live)return;save.disabled=true;try{const {data,error}=await client.functions.invoke('cfh-cashback',{body:{action:editing?'edit':'add',row:editing?.row,expected:editing?.expected??null,date:date.value,amount:Number(amount.value),description:description.value,status:valid.value}});if(error||!data?.rows)throw Error('Save could not be verified. Refresh before retrying.');setRows(data.rows);editing=null;save.textContent='Add transaction';amount.value=description.value='';closeForm();status.textContent='Saved to Google Sheets';void client.rpc('cfh_log_sync_event',{p_action:'Cashback saved'});}catch(e){status.textContent=e.message;}finally{save.disabled=add.disabled=!live;}};refreshCashback=refresh;void refresh();}
  function attachCashback(force=false){
   const page=document.getElementById('cfhCashPage'),panel=document.getElementById('moneyPanel-eastwest');
   if(!page||!panel||(!force&&(page.hidden||panel.hidden))||panel.querySelector('.cfh-cashback-inline'))return;
